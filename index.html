@@ -170,6 +170,11 @@
     background: linear-gradient(180deg, #57e08a, #21a35a); padding: 9px 16px; border-radius: 11px; font-size: 13px;
   }
   .hint { font-size: 11px; color: var(--dim); text-align: center; }
+  .codebox {
+    width: 100%; box-sizing: border-box; resize: none; font: 11px/1.35 ui-monospace, monospace;
+    background: rgba(255, 255, 255, 0.06); color: var(--fg); border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px; padding: 8px; word-break: break-all;
+  }
   /* short landscape screens (phone held sideways) */
   @media (max-height: 460px) {
     h1.title { font-size: clamp(18px, 4.4vw, 30px); }
@@ -256,6 +261,7 @@
   <div class="row" id="mapRow" style="margin-top:-2px"></div>
   <div class="hint" id="mapHint">الخريطة: حلبة الصحرا</div>
   <div class="row">
+    <button class="btn small" id="btnLanOpen">لعب مع صاحبك</button>
     <button class="btn small" id="btnGarage2">المرآب والمتجر</button>
     <button class="btn small" id="btnSettings">الإعدادات</button>
     <button class="btn small" id="btnAbout">المطور</button>
@@ -321,6 +327,42 @@
       التحكم: أسهم الكيبورد أو WASD للقيادة، Space فرامل يد، Shift نيترو، C كاميرا.
     </div>
     <button class="btn primary" id="btnCloseSettings">تمام</button>
+  </div>
+</div>
+
+<!-- LAN duel -->
+<div id="lan" class="screen hidden">
+  <div class="panel" style="max-width:min(620px,94vw)">
+    <h2 style="margin:0 0 4px">لعب مع صاحبك</h2>
+    <div class="hint" style="margin-bottom:8px">اللعبة بينك وبين صاحبك مباشرة على نفس شبكة الواي فاي — مفيش سيرفر في النص</div>
+    <div class="row">
+      <button class="btn primary" id="btnLanHost">اعمل كود</button>
+      <button class="btn" id="btnLanJoin">عندي كود</button>
+    </div>
+    <div id="lanHostPanel" class="hidden" style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+      <div class="hint" style="text-align:start">١. الكود ده يتبعت لصاحبك على واتساب<br>٢. هو يعمل رد ويبعته لك<br>٣. تلزق رده هنا وتضغط يلا نبدأ</div>
+      <textarea id="lanOffer" class="codebox" readonly rows="3"></textarea>
+      <div class="row">
+        <button class="btn small" id="btnLanShareOffer">ابعته واتساب</button>
+        <button class="btn small" id="btnLanCopyOffer">انسخ الكود</button>
+      </div>
+      <textarea id="lanAnswer" class="codebox" rows="3" placeholder="الصق رد صاحبك هنا"></textarea>
+      <button class="btn primary" id="btnLanConnect">يلا نبدأ</button>
+    </div>
+    <div id="lanJoinPanel" class="hidden" style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+      <div class="hint" style="text-align:start">الصق كود صاحبك اللي بعته لك على واتساب، واضغط اعمل رد، وابعت الرد له</div>
+      <textarea id="lanOfferIn" class="codebox" rows="3" placeholder="كود صاحبك"></textarea>
+      <button class="btn primary" id="btnLanReply">اعمل رد</button>
+      <div id="lanReplyWrap" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+        <textarea id="lanAnswerOut" class="codebox" readonly rows="3"></textarea>
+        <div class="row">
+          <button class="btn small" id="btnLanShareAnswer">ابعته واتساب</button>
+          <button class="btn small" id="btnLanCopyAnswer">انسخ الرد</button>
+        </div>
+      </div>
+    </div>
+    <div class="hint" id="lanStatus" style="margin-top:8px">مستني…</div>
+    <button class="btn small" id="btnLanBack" style="margin-top:6px">رجوع</button>
   </div>
 </div>
 
