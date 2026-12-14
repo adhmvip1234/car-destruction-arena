@@ -664,7 +664,7 @@ function firePaint() {
     old.material.dispose();
   }
   if (best.entry) {
-    best.entry.health = Math.max(0, best.entry.health - (P.def.paintDmg || 5));
+    best.entry.health = Math.max(0, best.entry.health - (P.def.paintDmg || 4));
     if (best.entry.health <= 0 && !best.entry.broken) {
       S.damage.explode(best.entry);
       best.dead = true;
@@ -964,6 +964,10 @@ function updateBattle(dt) {
   }
 }
 
+// how much a full-speed, square-on ram takes off a car. 34 killed a car in
+// three hits, which felt like paper; 10 needs about ten hard hits.
+const RAM_DAMAGE = 10;
+
 function carHit(entry, point, strength) {
   if (!entry) return;
   const pos = entry.car.group.position;
@@ -972,7 +976,7 @@ function carHit(entry, point, strength) {
   const def = entry.car.def || {};
   let mul = def.armorMul || 1;
   if (zone === 'front' && def.frontArmor) mul *= def.frontArmor;
-  entry.health = Math.max(0, entry.health - Math.min(34, strength * 34) * mul);
+  entry.health = Math.max(0, entry.health - Math.min(RAM_DAMAGE, strength * RAM_DAMAGE) * mul);
   if (entry.health <= 0 && !entry.broken) {
     S.damage.explode(entry);
     const bot = S.bots.bots.find((b) => b.entry === entry);
