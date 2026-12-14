@@ -145,6 +145,8 @@
   #btnNitro { border-color: rgba(120, 200, 255, 0.5); color: #9ad8ff; }
 
   /* settings */
+  #garage { justify-content: flex-end; align-items: center; padding-inline-end: 3vw; }
+  #garage .panel { width: min(440px, 52vw) !important; max-height: 92vh; overflow-y: auto; }
   #settings .panel, #about .panel, #pause .panel {
     width: min(560px, 94vw); background: var(--panel2); border: 1px solid var(--line);
     border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px;
@@ -214,6 +216,7 @@
     <button class="btn small modeBtn" data-mode="free">قيادة حرة</button>
   </div>
   <div class="row">
+    <button class="btn small" id="btnGarage2">المرآب والمتجر</button>
     <button class="btn small" id="btnSettings">الإعدادات</button>
     <button class="btn small" id="btnAbout">المطور</button>
   </div>
@@ -229,6 +232,30 @@
   <div id="carList"></div>
   <div class="hint">دوس على العربية تشوفها في الساحة، وبعدين اضغط "انزل بالعربية"</div>
   <button class="btn primary" id="btnDriveSelected">انزل بالعربية</button>
+</div>
+
+<!-- garage -->
+<div id="garage" class="screen hidden">
+  <div class="panel" style="width:min(720px,96vw)">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+      <h2 style="margin:0">المرآب</h2>
+      <div class="chip" id="coinChip">🪙 0</div>
+    </div>
+    <div class="sub" id="garageCarName" style="text-align:start">—</div>
+    <div>
+      <div class="sub" style="text-align:start;margin-bottom:6px">اللون</div>
+      <div class="row" id="colorRow" style="justify-content:flex-start"></div>
+    </div>
+    <div id="upgradeList" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <button class="btn small" id="btnRepair">إصلاح</button>
+      <div class="row">
+        <button class="btn small" id="btnGarageClose">رجوع</button>
+        <button class="btn primary" id="btnGarageStart">انزل بالعربية</button>
+      </div>
+    </div>
+    <div class="hint" id="garageHint">الكوينز بتكسبها من المعارك: كل عربية تدمرها = 50، والفوز = 100.</div>
+  </div>
 </div>
 
 <!-- settings -->
