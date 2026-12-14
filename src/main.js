@@ -611,7 +611,7 @@ function initWeapons() {
 function firePaint() {
   const W = S.weapons;
   if (!S.player || W.paintCd > 0 || S.mode !== 'play' || S.player.dead) return;
-  W.paintCd = 4;
+  W.paintCd = P.def.paintCd || 4;
   const P = S.player;
   const origin = P.model.group.position.clone();
   origin.y += 0.85;
@@ -664,7 +664,7 @@ function firePaint() {
     old.material.dispose();
   }
   if (best.entry) {
-    best.entry.health = Math.max(0, best.entry.health - 5);
+    best.entry.health = Math.max(0, best.entry.health - (P.def.paintDmg || 5));
     if (best.entry.health <= 0 && !best.entry.broken) {
       S.damage.explode(best.entry);
       best.dead = true;
@@ -677,7 +677,7 @@ function firePaint() {
 function dropSmoke() {
   const W = S.weapons;
   if (!S.player || W.smokeCd > 0 || S.mode !== 'play' || S.player.dead) return;
-  W.smokeCd = 12;
+  W.smokeCd = P.def.smokeCd || 12;
   const p = S.player.model.group.position.clone();
   const N = 26;
   const pos = new Float32Array(N * 3);
@@ -692,7 +692,7 @@ function dropSmoke() {
   const pts = new THREE.Points(g, m);
   pts.frustumCulled = false;
   S.scene.add(pts);
-  W.clouds.push({ pts, t: 0, life: 8, x: p.x, z: p.z, r: 7.5 });
+  W.clouds.push({ pts, t: 0, life: P.def.smokeLife || 8, x: p.x, z: p.z, r: P.def.smokeR || 7.5 });
 }
 
 function updateWeapons(dt) {
@@ -968,8 +968,10 @@ function carHit(entry, point, strength) {
   if (!entry) return;
   const pos = entry.car.group.position;
   const dir = new THREE.Vector3(pos.x, pos.y + 0.7, pos.z).sub(point).normalize();
-  S.damage.dent(entry, point, dir, strength);
-  const mul = entry.car.def && entry.car.def.armorMul ? entry.car.def.armorMul : 1;
+  const zone = S.damage.dent(entry, point, dir, strength);
+  const def = entry.car.def || {};
+  let mul = def.armorMul || 1;
+  if (zone === 'front' && def.frontArmor) mul *= def.frontArmor;
   entry.health = Math.max(0, entry.health - Math.min(34, strength * 34) * mul);
   if (entry.health <= 0 && !entry.broken) {
     S.damage.explode(entry);
@@ -1192,9 +1194,12 @@ function updateShowcase(dt) {
   } else if (S.mode === 'photo') {
     // camera parked by the URL for screenshots
   } else {
-    const want = new THREE.Vector3(Math.sin(S.orbit) * 40, 17, Math.cos(S.orbit) * 40 + 4);
-    S.camera.position.lerp(want, 1 - Math.pow(0.08, dt));
-    S.camera.lookAt(0, 2.2, 4);
+    // slow cinematic sweep across the arena for the title screen
+    S.orbit += dt * 0.045;
+    const a = S.orbit;
+    const want = new THREE.Vector3(Math.sin(a) * 33, 7 + Math.sin(a * 1.7) * 3.2, Math.cos(a) * 29 + 8);
+    S.camera.position.lerp(want, 1 - Math.pow(0.12, dt));
+    S.camera.lookAt(Math.sin(a + 1.4) * 9, 1.9, 15);
   }
 }
 
