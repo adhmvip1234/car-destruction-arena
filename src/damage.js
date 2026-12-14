@@ -131,7 +131,8 @@ export class DamageSystem {
     });
 
     this.burstSparks(worldPoint, strength);
-    if (entry.zones[zone] < 45) this.breakGlass(entry);
+    const gt = (car.def && car.def.glassThreshold) || 45;
+    if (entry.zones[zone] < gt) this.breakGlass(entry);
     if (strength > 0.75) this.dropPart(entry, worldPoint, worldDir, strength);
     if (entry.zones.front < 45 && !entry.smoking) this.startSmoke(entry);
     return zone;
