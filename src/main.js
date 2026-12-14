@@ -549,7 +549,7 @@ function startPlay() {
   S.player = {
     model,
     def: model.def,
-    pos: new THREE.Vector3(0, 0, 16),
+    pos: new THREE.Vector3(0, 0, 2),
     yaw: Math.PI,
     speed: 0,
     steer: 0,
@@ -566,7 +566,7 @@ function startPlay() {
   $('hud').classList.remove('hidden');
   $('controls').classList.remove('hidden');
   $('carNameHud').textContent = model.def.name + ' · ' + model.def.en;
-  S.camera.position.set(0, 6, 26);
+  S.camera.position.set(0, 6, 12);
   S.audio.init();
   S.audio.click();
 }
