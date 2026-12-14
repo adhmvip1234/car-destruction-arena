@@ -72,12 +72,12 @@ export class Physics {
     const dims = carModel.dims;
     const halfW = dims.width * 0.42;
     const halfL = dims.length * 0.42;
-    const halfH = Math.max(0.42, dims.radius * 1.15);
+    const halfH = Math.max(0.4, dims.radius * 1.05);
     const mass = 700 + def.stats.weight * 13;
 
     // The body origin sits at ground level so the three.js model (whose origin
     // is the ground contact) maps onto it one to one.
-    const shapeY = halfH + dims.radius * 0.35;
+    const shapeY = halfH * 0.82 + dims.radius * 0.12;
     const chassis = new CANNON.Body({ mass, material: this.bodyMat });
     chassis.addShape(new CANNON.Box(new CANNON.Vec3(halfW, halfH, halfL)), new CANNON.Vec3(0, shapeY, 0));
     chassis.position.set(carModel.group.position.x, 0.05, carModel.group.position.z);
@@ -105,7 +105,7 @@ export class Physics {
           dampingRelaxation: 2.4,
           dampingCompression: 4.5,
           maxSuspensionForce: 120000,
-          rollInfluence: 0.05,
+          rollInfluence: 0.09,
           chassisConnectionPointLocal: new CANNON.Vec3(side * w.x, shapeY, w.z),
           maxSuspensionTravel: w.radius * 0.7,
           customSlidingRotationalSpeed: -30,
