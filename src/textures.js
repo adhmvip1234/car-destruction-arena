@@ -322,6 +322,31 @@ export function smokeSprite(size) {
   return t;
 }
 
+export function splatTexture(size) {
+  const key = 'splat' + size;
+  if (cache.has(key)) return cache.get(key);
+  const c = mkCanvas(size);
+  const g = c.getContext('2d');
+  const rnd = rng(4242);
+  g.clearRect(0, 0, size, size);
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.arc(size / 2, size / 2, size * 0.22, 0, 6.3);
+  g.fill();
+  for (let i = 0; i < 12; i++) {
+    const a = rnd() * 6.28;
+    const d = size * (0.18 + rnd() * 0.26);
+    const r = size * (0.03 + rnd() * 0.09);
+    g.beginPath();
+    g.arc(size / 2 + Math.cos(a) * d, size / 2 + Math.sin(a) * d, r, 0, 6.3);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, t);
+  return t;
+}
+
 export function skidTexture(size) {
   const key = 'skid' + size;
   if (cache.has(key)) return cache.get(key);
