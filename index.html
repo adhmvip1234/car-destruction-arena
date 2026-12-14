@@ -162,6 +162,7 @@
   .qrow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
   .qbtn { padding: 10px 4px; border-radius: 11px; font-size: 12px; font-weight: 700; background: #1b222b; color: var(--txt); border: 1px solid var(--line); font-family: inherit; }
   .qbtn.on { background: linear-gradient(180deg, #ffa040, #d95804); color: #1a1006; border-color: rgba(255, 200, 140, 0.5); }
+  button.btn.small.on { background: linear-gradient(180deg, #ffa040, #d95804); color: #1a1006; border-color: rgba(255, 200, 140, 0.5); }
   .dev { font-size: 12px; color: var(--dim); line-height: 1.9; }
   .dev b { color: var(--txt); }
   a.wa {
@@ -250,12 +251,14 @@
     <button class="btn small modeBtn" data-mode="time">تحدي الوقت</button>
     <button class="btn small modeBtn" data-mode="free">قيادة حرة</button>
   </div>
+  <div class="row" id="mapRow" style="margin-top:-2px"></div>
+  <div class="hint" id="mapHint">الخريطة: حلبة الصحرا</div>
   <div class="row">
     <button class="btn small" id="btnGarage2">المرآب والمتجر</button>
     <button class="btn small" id="btnSettings">الإعدادات</button>
     <button class="btn small" id="btnAbout">المطور</button>
   </div>
-  <div class="hint">المرحلة 1: الساحة والسيارات — القيادة التجريبية شغالة، القتال والتدمير في المراحل الجاية</div>
+  <div class="hint">٥ خرائط، ٧ سيارات، تدمير بالمناطق، بوتات بتحاربك، وأوضاع لعب متعددة</div>
 </div>
 
 <!-- car select -->
