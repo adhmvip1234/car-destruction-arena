@@ -101,7 +101,7 @@ export class Physics {
           axleLocal: new CANNON.Vec3(1, 0, 0),
           suspensionStiffness: 42,
           suspensionRestLength: w.radius * 0.55,
-          frictionSlip: 3.4,
+          frictionSlip: 3.4 * (def.tyreGrip || 1),
           dampingRelaxation: 2.4,
           dampingCompression: 4.5,
           maxSuspensionForce: 120000,
