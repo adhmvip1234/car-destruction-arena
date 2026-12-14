@@ -146,23 +146,32 @@ export class DamageSystem {
     });
     // a few glass shards
     const p = entry.car.group.position;
-    for (let i = 0; i < 6; i++) {
-      this.spawnDebris(new THREE.Vector3(p.x, p.y + 1.1, p.z), new THREE.Vector3((Math.random() - 0.5) * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 4), 0.12, 0x9fd8ff, 0.9);
+    for (let i = 0; i < 8; i++) {
+      this.spawnDebris(
+        new THREE.Vector3(p.x + (Math.random() - 0.5) * 1.4, p.y + 1.0, p.z + (Math.random() - 0.5) * 2),
+        new THREE.Vector3((Math.random() - 0.5) * 3.5, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 3.5),
+        0.055 + Math.random() * 0.05,
+        0xbfe6ff,
+        0.8,
+        true
+      );
     }
   }
 
   dropPart(entry, worldPoint, worldDir, strength) {
     const car = entry.car;
     const mat = car.mats.paint;
-    const size = 0.22 + Math.random() * 0.18;
+    const size = 0.13 + Math.random() * 0.12;
     const vel = worldDir.clone().multiplyScalar(2 + strength * 3);
     vel.y += 2 + Math.random() * 2;
     this.spawnDebris(worldPoint.clone(), vel, size, mat.color.getHex(), 1.6);
   }
 
-  spawnDebris(pos, vel, size, color, life) {
-    const geo = new THREE.BoxGeometry(size, size * 0.5, size * 1.3);
-    const mat = new THREE.MeshStandardMaterial({ color, metalness: 0.6, roughness: 0.5 });
+  spawnDebris(pos, vel, size, color, life, glassy) {
+    const geo = new THREE.BoxGeometry(size, size * (glassy ? 1 : 0.5), size * 1.3);
+    const mat = glassy
+      ? new THREE.MeshStandardMaterial({ color, metalness: 0.2, roughness: 0.08, transparent: true, opacity: 0.65 })
+      : new THREE.MeshStandardMaterial({ color, metalness: 0.6, roughness: 0.5 });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(pos);
     mesh.castShadow = false;
