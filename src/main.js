@@ -4,7 +4,7 @@ import { QualityManager, PRESETS } from './quality.js';
 import { buildArena, ARENA } from './arena.js';
 import { CARS, buildCar, setCarColor } from './cars.js';
 import { AudioEngine } from './audio.js';
-import { skidTexture, dustSprite } from './textures.js';
+import { skidTexture, dustSprite, splatTexture, smokeSprite } from './textures.js';
 import { Physics } from './physics.js';
 import { DamageSystem } from './damage.js';
 import { Bots } from './bots.js';
@@ -41,6 +41,7 @@ const S = {
   minimapScale: 1,
   paused: false,
   gameMode: 'derby',
+  weapons: { paintCd: 0, smokeCd: 0, clouds: [], splatTex: null, smokeTex: null },
   battle: null,
   slowT: 0,
 };
@@ -115,6 +116,7 @@ async function boot() {
   await progress(84, 'بنظبط الإضاءة والظلال…');
   initSkid();
   initDust();
+  initWeapons();
   buildMinimapBg();
 
   await progress(92, 'بنجهز لوحة التحكم…');
@@ -576,6 +578,12 @@ function bindUI() {
   bindHold($('steerLeft'), 'left');
   bindHold($('steerRight'), 'right');
   bindHold($('btnNitro'), 'nitro');
+  $('btnPaint').addEventListener('click', () => firePaint());
+  $('btnSmoke').addEventListener('click', () => dropSmoke());
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyF') firePaint();
+    if (e.code === 'KeyG') dropSmoke();
+  });
   bindHold($('btnHandbrake'), 'hand');
   $('btnCam').addEventListener('click', () => cycleCam());
 
@@ -593,6 +601,122 @@ function bindUI() {
     S.camera.updateProjectionMatrix();
     S.renderer.setSize(window.innerWidth, window.innerHeight, false);
   });
+}
+
+function initWeapons() {
+  S.weapons.splatTex = splatTexture(64);
+  S.weapons.smokeTex = smokeSprite(64);
+}
+
+function firePaint() {
+  const W = S.weapons;
+  if (!S.player || W.paintCd > 0 || S.mode !== 'play' || S.player.dead) return;
+  W.paintCd = 4;
+  const P = S.player;
+  const origin = P.model.group.position.clone();
+  origin.y += 0.85;
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(P.model.group.quaternion);
+  let best = null;
+  let bestD = 30;
+  S.bots.bots.forEach((b) => {
+    if (b.dead) return;
+    const to = b.model.group.position.clone().add(new THREE.Vector3(0, 0.7, 0)).sub(origin);
+    const d = to.length();
+    if (d > bestD) return;
+    to.normalize();
+    if (to.dot(fwd) < 0.8) return;
+    best = b;
+    bestD = d;
+  });
+  // muzzle flash
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0x66ff9c, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  flash.position.copy(origin).addScaledVector(fwd, 1.6);
+  S.scene.add(flash);
+  setTimeout(() => {
+    S.scene.remove(flash);
+    flash.geometry.dispose();
+    flash.material.dispose();
+  }, 160);
+  if (!best) return;
+  const hue = Math.random();
+  const color = new THREE.Color().setHSL(hue, 0.95, 0.62);
+  const size = 1.1 + Math.random() * 0.6;
+  const splat = new THREE.Mesh(
+    new THREE.PlaneGeometry(size, size),
+    new THREE.MeshBasicMaterial({ map: S.weapons.splatTex, color, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide })
+  );
+  const localShooter = best.model.group.worldToLocal(P.model.group.position.clone());
+  const dirLocal = new THREE.Vector3(localShooter.x, 0, localShooter.z).normalize();
+  const hw = best.model.dims.width * 0.52;
+  const hl = best.model.dims.length * 0.5;
+  const tx = hw / Math.max(1e-4, Math.abs(dirLocal.x));
+  const tz = hl / Math.max(1e-4, Math.abs(dirLocal.z));
+  const t = Math.min(tx, tz) * 1.03;
+  splat.position.set(dirLocal.x * t, 0.85 + Math.random() * 0.3, dirLocal.z * t);
+  splat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dirLocal);
+  best.model.group.add(splat);
+  if (!best.splats) best.splats = [];
+  best.splats.push(splat);
+  if (best.splats.length > 10) {
+    const old = best.splats.shift();
+    best.model.group.remove(old);
+    old.geometry.dispose();
+    old.material.dispose();
+  }
+  if (best.entry) {
+    best.entry.health = Math.max(0, best.entry.health - 5);
+    if (best.entry.health <= 0 && !best.entry.broken) {
+      S.damage.explode(best.entry);
+      best.dead = true;
+      if (S.battle && S.battle.mode !== 'free') S.battle.killed++;
+    }
+  }
+  S.audio.impact(0.25);
+}
+
+function dropSmoke() {
+  const W = S.weapons;
+  if (!S.player || W.smokeCd > 0 || S.mode !== 'play' || S.player.dead) return;
+  W.smokeCd = 12;
+  const p = S.player.model.group.position.clone();
+  const N = 26;
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    pos[i * 3] = p.x + (Math.random() - 0.5) * 3;
+    pos[i * 3 + 1] = 0.6 + Math.random() * 2.2;
+    pos[i * 3 + 2] = p.z + (Math.random() - 0.5) * 3;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.PointsMaterial({ map: W.smokeTex, size: 4.5, transparent: true, opacity: 0.85, depthWrite: false, color: 0xdad6cf });
+  const pts = new THREE.Points(g, m);
+  pts.frustumCulled = false;
+  S.scene.add(pts);
+  W.clouds.push({ pts, t: 0, life: 8, x: p.x, z: p.z, r: 7.5 });
+}
+
+function updateWeapons(dt) {
+  const W = S.weapons;
+  if (W.paintCd > 0) W.paintCd = Math.max(0, W.paintCd - dt);
+  if (W.smokeCd > 0) W.smokeCd = Math.max(0, W.smokeCd - dt);
+  if ($('btnPaint')) $('btnPaint').style.opacity = W.paintCd > 0 ? 0.45 : 1;
+  if ($('btnSmoke')) $('btnSmoke').style.opacity = W.smokeCd > 0 ? 0.45 : 1;
+  const spots = [];
+  for (let i = W.clouds.length - 1; i >= 0; i--) {
+    const c = W.clouds[i];
+    c.t += dt;
+    c.pts.material.opacity = 0.85 * Math.max(0, 1 - c.t / c.life);
+    c.pts.material.size = 4.5 + c.t * 0.8;
+    if (c.t > c.life) {
+      S.scene.remove(c.pts);
+      c.pts.geometry.dispose();
+      c.pts.material.dispose();
+      W.clouds.splice(i, 1);
+      continue;
+    }
+    spots.push({ x: c.x, z: c.z, r: c.r });
+  }
+  if (S.bots) S.bots.setBlindSpots(spots);
 }
 
 function openGarage() {
@@ -1121,6 +1245,7 @@ function animate() {
   }
   if (S.arena) S.arena.update(dt);
   if (S.damage) S.damage.update(dt);
+  if (S.weapons) updateWeapons(dt);
   if (S.mode === 'play' && !S.paused) {
     updateBattle(dt);
     updateHud(dt);
