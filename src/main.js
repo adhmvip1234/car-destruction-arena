@@ -39,6 +39,9 @@ const S = {
   minimapBg: null,
   minimapScale: 1,
   paused: false,
+  gameMode: 'derby',
+  battle: null,
+  slowT: 0,
 };
 
 function progress(pct, msg) {
@@ -410,14 +413,14 @@ function selectCar(i) {
 }
 
 function showScreen(id) {
-  ['menu', 'select', 'settings', 'about', 'pause', 'dead'].forEach((s) => {
+  ['menu', 'select', 'settings', 'about', 'pause', 'dead', 'result'].forEach((s) => {
     const el = $(s);
     if (el) el.classList.toggle('hidden', s !== id);
   });
 }
 
 function hideScreens() {
-  ['menu', 'select', 'settings', 'about', 'pause', 'dead'].forEach((s) => {
+  ['menu', 'select', 'settings', 'about', 'pause', 'dead', 'result'].forEach((s) => {
     const el = $(s);
     if (el) el.classList.add('hidden');
   });
@@ -489,6 +492,21 @@ function bindUI() {
     });
   });
 
+  document.querySelectorAll('.modeBtn').forEach((b) => {
+    b.addEventListener('click', () => {
+      S.gameMode = b.dataset.mode;
+      document.querySelectorAll('.modeBtn').forEach((x) => x.classList.toggle('on', x === b));
+      S.audio.click();
+    });
+  });
+  $('btnAgain').addEventListener('click', () => {
+    $('result').classList.add('hidden');
+    startPlay();
+  });
+  $('btnResultMenu').addEventListener('click', () => {
+    $('result').classList.add('hidden');
+    $('btnToMenu').click();
+  });
   $('btnRevive').addEventListener('click', () => {
     $('dead').classList.add('hidden');
     startPlay();
@@ -638,7 +656,8 @@ function startPlay() {
   S.camera.position.set(spawn.x + back.x, 5, spawn.z + back.z);
   // bots: every other car takes the arena
   const others = S.models.filter((m) => m !== model);
-  const total = Math.min(3, others.length);
+  const wanted = S.gameMode === 'free' ? 0 : 3;
+  const total = Math.min(wanted, others.length);
   for (let i = 0; i < total; i++) {
     const om = others[i];
     dropParkedBody(om);
@@ -648,8 +667,74 @@ function startPlay() {
     S.bodyMap.set(bot.veh.chassis.id, om.dmg);
     bot.veh.chassis.addEventListener('collide', onCarCollide);
   }
+  S.battle = {
+    t: 0,
+    limit: 90,
+    mode: S.gameMode,
+    over: false,
+    killed: 0,
+    respawn: [],
+    total,
+  };
+  if (S.battle.mode === 'time') S.battle.limit = 90;
+  S.slowT = 0;
   S.audio.init();
   S.audio.click();
+}
+
+function endBattle(won, reason) {
+  if (!S.battle || S.battle.over) return;
+  S.battle.over = true;
+  const title = $('resultTitle');
+  const text = $('resultText');
+  const t = Math.round(S.battle.t);
+  const killed = S.battle.killed;
+  if (title) title.textContent = won ? 'كسبت المعركة' : 'خسرت';
+  if (text) {
+    text.innerHTML =
+      (reason || '') +
+      '<br>الوقت: ' + t + ' ثانية' +
+      '<br>عربيات دمرتها: ' + killed +
+      '<br>صحة عربيتك: ' + Math.round(S.player ? S.player.model.dmg.health : 0) + '%';
+  }
+  const el = $('result');
+  if (el) el.classList.remove('hidden');
+}
+
+function updateBattle(dt) {
+  const B = S.battle;
+  if (!B || B.over || S.mode !== 'play') return;
+  B.t += dt;
+  const alive = S.bots.bots.filter((b) => !b.dead).length;
+  if (B.mode === 'free') return;
+  if (alive === 0 && B.mode !== 'survival') {
+    endBattle(true, 'خلصت كل العربيات التانية.');
+    return;
+  }
+  if (B.mode === 'time') {
+    const left = Math.max(0, B.limit - B.t);
+    if (left <= 0) endBattle(alive === 0, 'خلص الوقت.');
+  }
+  if (B.mode === 'survival') {
+    // a wrecked bot comes back after a while
+    S.bots.bots.forEach((b) => {
+      if (!b.dead || b.respawnAt) return;
+      b.respawnAt = B.t + 12;
+    });
+    S.bots.bots.forEach((b) => {
+      if (b.respawnAt && B.t >= b.respawnAt) {
+        b.respawnAt = 0;
+        b.dead = false;
+        b.entry.health = 100;
+        if (S.damage) S.damage.reset(b.entry);
+        const a = Math.random() * Math.PI * 2;
+        b.veh.chassis.position.set(Math.cos(a) * 30, 0.4, Math.sin(a) * 30);
+        b.veh.chassis.velocity.set(0, 0, 0);
+        b.veh.chassis.angularVelocity.set(0, 0, 0);
+        b.veh.chassis.quaternion.setFromEuler(0, a + Math.PI, 0);
+      }
+    });
+  }
 }
 
 function carHit(entry, point, strength) {
@@ -662,6 +747,7 @@ function carHit(entry, point, strength) {
     S.damage.explode(entry);
     const bot = S.bots.bots.find((b) => b.entry === entry);
     if (bot) bot.dead = true;
+    if (S.battle && S.battle.mode !== 'free') S.battle.killed++;
     if (S.player && S.player.model.dmg === entry) carDestroyed();
   }
 }
@@ -691,6 +777,7 @@ function onCarCollide(e) {
   if (a) carHit(a, point, strength);
   if (b) carHit(b, point, strength * 0.9);
 
+  if (rel > 13) S.slowT = 0.45;
   if (a && a === P.model.dmg) {
     S.shake = Math.min(0.8, rel * 0.05);
     S.audio.impact(Math.min(1, rel / 15));
@@ -890,6 +977,15 @@ function updateHud(dt) {
   $('healthFill').style.background = hp > 55 ? 'linear-gradient(90deg,#35d07f,#9ae66e)' : hp > 25 ? 'linear-gradient(90deg,#ffb347,#ffd88a)' : 'linear-gradient(90deg,#ff4747,#ff8a8a)';
   $('healthVal').textContent = hp + '%';
   $('fpsChip').textContent = Math.round(S.fps) + ' FPS · ' + (PRESETS[S.quality.level] || PRESETS.medium).name;
+  const B = S.battle;
+  if (B && $('battleChip')) {
+    const alive = S.bots.bots.filter((b) => !b.dead).length;
+    let txt = 'متبقي: ' + alive;
+    if (B.mode === 'time') txt = 'الوقت: ' + Math.max(0, Math.round(B.limit - B.t)) + 'ث · متبقي: ' + alive;
+    if (B.mode === 'survival') txt = 'صامد: ' + Math.round(B.t) + 'ث · متبقي: ' + alive;
+    if (B.mode === 'free') txt = 'قيادة حرة';
+    $('battleChip').textContent = txt;
+  }
   drawMinimap();
   drawDial(kmh);
 }
@@ -897,8 +993,12 @@ function updateHud(dt) {
 // ---------------------------------------------------------------- loop
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(S.clock.getDelta(), 0.06);
+  let dt = Math.min(S.clock.getDelta(), 0.06);
   S.fps = S.quality.tick(dt);
+  if (S.slowT > 0) {
+    S.slowT -= dt;
+    dt *= 0.42;
+  }
   if (S.mode === 'play') {
     if (!S.paused) updateDrive(dt);
   } else {
@@ -909,7 +1009,10 @@ function animate() {
   }
   if (S.arena) S.arena.update(dt);
   if (S.damage) S.damage.update(dt);
-  if (S.mode === 'play' && !S.paused) updateHud(dt);
+  if (S.mode === 'play' && !S.paused) {
+    updateBattle(dt);
+    updateHud(dt);
+  }
   S.renderer.render(S.scene, S.camera);
 }
 
