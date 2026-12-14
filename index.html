@@ -96,8 +96,8 @@
 
   /* HUD */
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-  #hud .tl { position: absolute; top: calc(10px + var(--safe-t)); inset-inline-start: calc(12px + var(--safe-l)); display: flex; flex-direction: column; gap: 8px; }
-  #hud .tr { position: absolute; top: calc(10px + var(--safe-t)); inset-inline-end: calc(12px + var(--safe-r)); display: flex; gap: 8px; align-items: flex-start; pointer-events: auto; }
+  #hud .tl { position: absolute; top: calc(10px + var(--safe-t)); left: calc(12px + var(--safe-l)); display: flex; flex-direction: column; gap: 8px; }
+  #hud .tr { position: absolute; top: calc(10px + var(--safe-t)); right: calc(12px + var(--safe-r)); display: flex; gap: 8px; align-items: flex-start; pointer-events: auto; }
   .chip {
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
     padding: 7px 12px; font-size: 13px; font-weight: 700; backdrop-filter: blur(6px);
@@ -106,18 +106,18 @@
   #healthWrap { display: flex; align-items: center; gap: 8px; }
   #healthOuter { width: 150px; height: 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; border: 1px solid var(--line); }
   #healthFill { height: 100%; width: 100%; background: linear-gradient(90deg, #35d07f, #9ae66e); transition: width 0.2s; }
-  #minimap { position: absolute; inset-inline-end: calc(12px + var(--safe-r)); top: calc(64px + var(--safe-t)); width: 108px; height: 108px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 11, 16, 0.72); }
-  #dial { position: absolute; inset-inline-start: calc(10px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); width: 132px; height: 132px; }
-  #gear { position: absolute; inset-inline-start: calc(52px + var(--safe-l)); bottom: calc(44px + var(--safe-b)); font-size: 13px; font-weight: 800; color: var(--hot2); }
-  #speedNum { position: absolute; inset-inline-start: calc(44px + var(--safe-l)); bottom: calc(62px + var(--safe-b)); font-size: 22px; font-weight: 800; }
-  #speedUnit { position: absolute; inset-inline-start: calc(46px + var(--safe-l)); bottom: calc(48px + var(--safe-b)); font-size: 9px; color: var(--dim); letter-spacing: 1px; }
+  #minimap { position: absolute; right: calc(12px + var(--safe-r)); top: calc(64px + var(--safe-t)); width: 108px; height: 108px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 11, 16, 0.72); }
+  #dial { position: absolute; left: calc(10px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); width: 132px; height: 132px; }
+  #gear { position: absolute; left: calc(60px + var(--safe-l)); bottom: calc(40px + var(--safe-b)); font-size: 13px; font-weight: 800; color: var(--hot2); }
+  #speedNum { position: absolute; left: calc(52px + var(--safe-l)); bottom: calc(60px + var(--safe-b)); width: 50px; text-align: center; font-size: 22px; font-weight: 800; }
+  #speedUnit { position: absolute; left: calc(52px + var(--safe-l)); bottom: calc(46px + var(--safe-b)); width: 50px; text-align: center; font-size: 9px; color: var(--dim); letter-spacing: 1px; }
 
   /* touch controls */
   #controls { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
   .pad { position: absolute; pointer-events: auto; }
   #steerPad {
     direction: ltr;
-    inset-inline-start: calc(14px + var(--safe-l)); bottom: calc(150px + var(--safe-b));
+    left: calc(14px + var(--safe-l)); bottom: calc(150px + var(--safe-b));
     width: 148px; height: 84px; border-radius: 18px;
     background: linear-gradient(180deg, rgba(30, 38, 48, 0.9), rgba(16, 21, 28, 0.9));
     border: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 8px;
@@ -126,7 +126,7 @@
   #steerPad .arrow { font-size: 26px; color: var(--hot2); width: 58px; text-align: center; line-height: 62px; height: 62px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
   #steerPad .arrow.on { background: rgba(255, 122, 26, 0.35); color: #fff; }
   #steerKnob { width: 8px; }
-  #pedals { inset-inline-end: calc(14px + var(--safe-r)); bottom: calc(16px + var(--safe-b)); display: flex; gap: 10px; align-items: flex-end; }
+  #pedals { right: calc(14px + var(--safe-r)); bottom: calc(16px + var(--safe-b)); display: flex; gap: 10px; align-items: flex-end; }
   .pedal {
     pointer-events: auto; width: 84px; height: 84px; border-radius: 50%;
     background: radial-gradient(circle at 50% 35%, rgba(60, 70, 84, 0.95), rgba(18, 23, 30, 0.95));
@@ -135,7 +135,7 @@
   }
   .pedal.on { background: radial-gradient(circle at 50% 35%, #ffa040, #c14a00); color: #1a1006; }
   #pedalGas { width: 92px; height: 92px; }
-  #sideBtns { position: absolute; inset-inline-end: calc(14px + var(--safe-r)); bottom: calc(120px + var(--safe-b)); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+  #sideBtns { position: absolute; right: calc(14px + var(--safe-r)); bottom: calc(120px + var(--safe-b)); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
   .side {
     width: 60px; height: 46px; border-radius: 12px; font-size: 11px; font-weight: 800;
     background: linear-gradient(180deg, rgba(30, 38, 48, 0.92), rgba(16, 21, 28, 0.92));
