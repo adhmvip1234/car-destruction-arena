@@ -73,7 +73,7 @@ export class Physics {
     const halfW = dims.width * 0.42;
     const halfL = dims.length * 0.42;
     const halfH = Math.max(0.4, dims.radius * 1.05);
-    const mass = 700 + def.stats.weight * 13;
+    const mass = (700 + def.stats.weight * 13) * (def.massMul || 1);
 
     // The body origin sits at ground level so the three.js model (whose origin
     // is the ground contact) maps onto it one to one.
