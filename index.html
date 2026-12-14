@@ -206,6 +206,13 @@
     <button class="btn primary" id="btnPlay">ابدأ القيادة</button>
     <button class="btn" id="btnGarage">السيارات السبع</button>
   </div>
+  <div class="row" id="modeRow">
+    <button class="btn small modeBtn on" data-mode="derby">ديربي</button>
+    <button class="btn small modeBtn" data-mode="last">آخر واحد صامد</button>
+    <button class="btn small modeBtn" data-mode="survival">صمود</button>
+    <button class="btn small modeBtn" data-mode="time">تحدي الوقت</button>
+    <button class="btn small modeBtn" data-mode="free">قيادة حرة</button>
+  </div>
   <div class="row">
     <button class="btn small" id="btnSettings">الإعدادات</button>
     <button class="btn small" id="btnAbout">المطور</button>
@@ -278,6 +285,18 @@
   </div>
 </div>
 
+<!-- battle result -->
+<div id="result" class="screen hidden">
+  <div class="panel">
+    <h2 id="resultTitle">خلصت</h2>
+    <div class="dev" id="resultText"></div>
+    <div class="row">
+      <button class="btn primary" id="btnAgain">معركة تانية</button>
+      <button class="btn" id="btnResultMenu">القائمة</button>
+    </div>
+  </div>
+</div>
+
 <!-- destroyed -->
 <div id="dead" class="screen hidden">
   <div class="panel">
@@ -300,6 +319,7 @@
       <div class="chip small" style="padding:4px 8px" id="healthVal">100%</div>
     </div>
     <div class="chip small" id="fpsChip">—</div>
+    <div class="chip" id="battleChip">—</div>
   </div>
   <div class="tr">
     <button class="side" id="btnPause" style="width:46px;height:38px">⏸</button>
