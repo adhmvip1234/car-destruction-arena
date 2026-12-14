@@ -10,6 +10,7 @@ import { DamageSystem } from './damage.js';
 import { Bots } from './bots.js';
 import { Garage, UPGRADES, COLORS } from './garage.js';
 import { MAPS, mapOf } from './maps.js';
+import { LanLink } from './lan.js';
 
 const $ = (id) => document.getElementById(id);
 const VERSION = '1.0.0';
@@ -125,6 +126,11 @@ async function boot() {
   await progress(92, 'بنجهز لوحة التحكم…');
   bindUI();
   buildMapRow();
+  S.lan = new LanLink({
+    onMatchStart: (role, info) => lanStart(role, info),
+    onPeer: (m) => lanPeerMessage(m),
+    onEnd: () => {},
+  });
   applyQuality(S.quality.level);
   $('verNum').textContent = VERSION;
 
@@ -561,6 +567,19 @@ function bindUI() {
     $('btnToMenu').click();
   });
   $('btnGarage2').addEventListener('click', () => openGarage());
+  $('btnLanOpen').addEventListener('click', () => {
+    S.audio.click();
+    $('menu').classList.add('hidden');
+    $('lan').classList.remove('hidden');
+    $('lanHostPanel').classList.add('hidden');
+    $('lanJoinPanel').classList.add('hidden');
+    $('lanStatus').textContent = 'اختار: اعمل كود، أو عندي كود من صاحبك.';
+  });
+  window.__cdaToMenu = () => {
+    $('lan').classList.add('hidden');
+    $('menu').classList.remove('hidden');
+    S.mode = 'menu';
+  };
   $('btnGarageClose').addEventListener('click', () => {
     hideScreens();
     S.mode = 'menu';
@@ -922,7 +941,7 @@ function startPlay() {
   S.camera.position.set(spawn.x + back.x, 5, spawn.z + back.z);
   // bots: every other car takes the arena
   const others = S.models.filter((m) => m !== model);
-  const wanted = S.gameMode === 'free' ? 0 : 3;
+  const wanted = S.gameMode === 'free' || S.netDuel ? 0 : 3;
   const total = Math.min(wanted, others.length);
   for (let i = 0; i < total; i++) {
     const om = others[i];
@@ -976,6 +995,7 @@ function endBattle(won, reason) {
 function updateBattle(dt) {
   const B = S.battle;
   if (!B || B.over || S.mode !== 'play') return;
+  if (B.mode === 'lan') return;
   B.t += dt;
   const alive = S.bots.bots.filter((b) => !b.dead).length;
   if (B.mode === 'free') return;
@@ -1141,6 +1161,15 @@ function updateDrive(dt) {
   steer = Math.max(-1, Math.min(1, steer));
   const hand = (k.Space ? 1 : 0) + t.hand > 0;
 
+  // LAN guest: this phone has no physics of its own. It sends its driving to
+  // the host and draws both cars from the host's snapshots.
+  if (S.lanMatch && S.lanMatch.role === 'guest') {
+    S.lanMatch.input = { th: throttle, br: brake, st: steer, hb: hand };
+    updateChase(dt);
+    updateDust(dt);
+    return;
+  }
+
   S.physics.setInput(P.veh, throttle, brake, steer, hand);
   if (S.bots) {
     const targets = [{ pos: m.group.position, veh: P.veh, dead: !!P.dead }];
@@ -1281,6 +1310,156 @@ function updateHud(dt) {
 }
 
 // ---------------------------------------------------------------- loop
+// ---------------------------------------------------------------- LAN duel
+// Host: runs the physics for both cars and broadcasts snapshots.
+// Guest: sends its driving and draws whatever the host says happened.
+function lanStart(role, info) {
+  S.netDuel = true;
+  S.lanMatch = { role, snapT: 0, inT: 0, input: { th: 0, br: 0, st: 0, hb: 0 }, peer: null, peerModel: null, deadShown: false };
+  S.gameMode = 'free';
+  $('lan').classList.add('hidden');
+  if (role === 'host') {
+    S.lan.myCar = S.models[S.selected].def.id;
+    startPlay();
+    spawnLanPeer(S.models[(S.selected + 3) % S.models.length]);
+  } else {
+    startGuest(info);
+  }
+}
+
+function spawnLanPeer(model) {
+  const start = new THREE.Vector3(0, 0.15, -24);
+  const yaw = 0;
+  model.group.position.copy(start);
+  model.group.quaternion.setFromEuler(new THREE.Euler(0, yaw, 0));
+  dropParkedBody(model);
+  if (S.damage) S.damage.reset(model.dmg);
+  const tuned = S.garage.tunedDef(model.def);
+  const veh = S.physics.addVehicle(model, tuned);
+  veh.chassis.position.set(start.x, 0.15, start.z);
+  veh.chassis.quaternion.setFromEuler(0, yaw, 0);
+  veh.chassis.velocity.set(0, 0, 0);
+  veh.chassis.angularVelocity.set(0, 0, 0);
+  veh.chassis.addEventListener('collide', onCarCollide);
+  S.bodyMap.set(veh.chassis.id, model.dmg);
+  S.lanMatch.peer = { model, veh, dmg: model.dmg, dead: false };
+  S.lanMatch.peerModel = model;
+}
+
+function startGuest(info) {
+  const myModel = S.models[S.selected];
+  const spawn = new THREE.Vector3(0, 0.1, 2);
+  const yaw = Math.PI;
+  myModel.group.position.copy(spawn);
+  myModel.group.quaternion.setFromEuler(new THREE.Euler(0, yaw, 0));
+  dropParkedBody(myModel);
+  if (S.damage) S.damage.reset(myModel.dmg);
+  S.player = {
+    model: myModel,
+    def: S.garage.tunedDef(myModel.def),
+    veh: null,
+    pos: myModel.group.position,
+    yaw,
+    speed: 0,
+    health: 100,
+    radius: myModel.dims.width * 0.5,
+    flipT: 0,
+    lastHit: 0,
+  };
+  const peerId = info && info.car;
+  let pm = S.models.filter((m) => m !== myModel).find((m) => m.def.id === peerId);
+  if (!pm) pm = S.models[(S.selected + 3) % S.models.length];
+  if (pm === myModel) pm = S.models[(S.selected + 1) % S.models.length];
+  dropParkedBody(pm);
+  if (S.damage) S.damage.reset(pm.dmg);
+  pm.group.position.set(0, 0.1, -24);
+  S.lanMatch.peerModel = pm;
+  S.mode = 'play';
+  S.paused = false;
+  hideScreens();
+  $('hud').classList.remove('hidden');
+  $('controls').classList.remove('hidden');
+  $('carNameHud').textContent = myModel.def.name + ' · ' + myModel.def.en;
+  S.camera.position.set(spawn.x, 5, spawn.z + 9);
+  S.battle = { t: 0, limit: 0, mode: 'lan', over: false, killed: 0 };
+}
+
+function lanPack(id, model, speed) {
+  const p = model.group.position;
+  const q = model.group.quaternion;
+  return {
+    id,
+    p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)],
+    q: [+q.x.toFixed(3), +q.y.toFixed(3), +q.z.toFixed(3), +q.w.toFixed(3)],
+    hp: Math.round(model.dmg ? model.dmg.health : 100),
+    sp: +speed.toFixed(1),
+  };
+}
+
+function lanTick(dt) {
+  const L = S.lanMatch;
+  if (!L || !S.lan) return;
+  if (L.role === 'host') {
+    if (L.peer) {
+      const i = S.lan.remoteInput;
+      if (!L.peer.dead) S.physics.setInput(L.peer.veh, i.th, i.br, i.st, !!i.hb);
+      S.physics.sync(L.peer.veh);
+      if (L.peer.model.dmg && L.peer.model.dmg.health <= 0) L.peer.dead = true;
+    }
+    L.snapT += dt;
+    if (L.snapT >= 0.07 && S.lan.connected) {
+      L.snapT = 0;
+      const cars = [lanPack('h', S.player.model, S.player.speed)];
+      if (L.peer) cars.push(lanPack('g', L.peer.model, S.physics.speedOf(L.peer.veh)));
+      S.lan.send({ t: 'snap', cars });
+    }
+  } else {
+    L.inT += dt;
+    if (L.inT >= 0.033) {
+      L.inT = 0;
+      const i = L.input;
+      S.lan.send({ t: 'in', th: i.th, br: i.br, st: i.st, hb: i.hb ? 1 : 0 });
+    }
+  }
+}
+
+function lanPeerMessage(m) {
+  const L = S.lanMatch;
+  if (!m) return;
+  if (m.t === 'hello') {
+    if (L && L.role === 'guest' && m.car && L.peerModel && L.peerModel.def.id !== m.car) {
+      const pm = S.models.filter((x) => x !== S.player.model).find((x) => x.def.id === m.car);
+      if (pm) {
+        dropParkedBody(pm);
+        if (S.damage) S.damage.reset(pm.dmg);
+        pm.group.position.copy(L.peerModel.group.position);
+        pm.group.quaternion.copy(L.peerModel.group.quaternion);
+        L.peerModel = pm;
+      }
+    }
+    return;
+  }
+  if (m.t === 'snap' && L && L.role === 'guest' && Array.isArray(m.cars)) {
+    m.cars.forEach((c) => {
+      const model = c.id === 'g' ? S.player.model : L.peerModel;
+      if (!model) return;
+      model.group.position.set(c.p[0], c.p[1], c.p[2]);
+      model.group.quaternion.set(c.q[0], c.q[1], c.q[2], c.q[3]);
+      if (model.dmg) model.dmg.health = c.hp;
+      if (c.id === 'g') {
+        const q = model.group.quaternion;
+        S.player.yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
+        S.player.speed = c.sp || 0;
+        S.player.health = c.hp;
+        if (c.hp <= 0 && !L.deadShown) {
+          L.deadShown = true;
+          carDestroyed();
+        }
+      }
+    });
+  }
+}
+
 function animate() {
   requestAnimationFrame(animate);
   let dt = Math.min(S.clock.getDelta(), 0.06);
@@ -1298,6 +1477,7 @@ function animate() {
     S.audio.setSkid(0);
   }
   if (S.arena) S.arena.update(dt);
+  if (S.lanMatch) lanTick(dt);
   if (S.damage) S.damage.update(dt);
   if (S.weapons) updateWeapons(dt);
   if (S.mode === 'play' && !S.paused) {
