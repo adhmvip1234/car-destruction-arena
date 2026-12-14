@@ -8,6 +8,7 @@ import { skidTexture, dustSprite } from './textures.js';
 import { Physics } from './physics.js';
 import { DamageSystem } from './damage.js';
 import { Bots } from './bots.js';
+import { Garage, UPGRADES, COLORS } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
 const VERSION = '1.0.0';
@@ -103,6 +104,11 @@ async function boot() {
   S.damage = new DamageSystem(scene);
   S.models.forEach((car) => {
     car.dmg = S.damage.register(car);
+  });
+  S.garage = new Garage();
+  S.models.forEach((m) => {
+    const c = S.garage.car(m.def.id);
+    if (c.color != null) setCarColor(m, c.color);
   });
   S.bots = new Bots(S.physics, S.damage);
   S.bodyMap = new Map();
@@ -413,14 +419,14 @@ function selectCar(i) {
 }
 
 function showScreen(id) {
-  ['menu', 'select', 'settings', 'about', 'pause', 'dead', 'result'].forEach((s) => {
+  ['menu', 'select', 'settings', 'about', 'pause', 'dead', 'result', 'garage'].forEach((s) => {
     const el = $(s);
     if (el) el.classList.toggle('hidden', s !== id);
   });
 }
 
 function hideScreens() {
-  ['menu', 'select', 'settings', 'about', 'pause', 'dead', 'result'].forEach((s) => {
+  ['menu', 'select', 'settings', 'about', 'pause', 'dead', 'result', 'garage'].forEach((s) => {
     const el = $(s);
     if (el) el.classList.add('hidden');
   });
@@ -507,6 +513,22 @@ function bindUI() {
     $('result').classList.add('hidden');
     $('btnToMenu').click();
   });
+  $('btnGarage2').addEventListener('click', () => openGarage());
+  $('btnGarageClose').addEventListener('click', () => {
+    hideScreens();
+    S.mode = 'menu';
+    $('menu').classList.remove('hidden');
+  });
+  $('btnGarageStart').addEventListener('click', () => {
+    S.audio.init();
+    startPlay();
+  });
+  $('btnRepair').addEventListener('click', () => {
+    const id = S.models[S.selected].def.id;
+    const res = S.garage.repair(id);
+    if (res.ok) S.audio.click();
+    renderGarage();
+  });
   $('btnRevive').addEventListener('click', () => {
     $('dead').classList.add('hidden');
     startPlay();
@@ -573,6 +595,79 @@ function bindUI() {
   });
 }
 
+function openGarage() {
+  S.mode = 'garage';
+  S.audio.init();
+  showScreen('garage');
+  $('hud').classList.add('hidden');
+  $('controls').classList.add('hidden');
+  renderGarage();
+}
+
+function renderGarage() {
+  const model = S.models[S.selected];
+  const id = model.def.id;
+  const g = S.garage;
+  const c = g.car(id);
+  if ($('coinChip')) $('coinChip').textContent = '🪙 ' + g.coins();
+  if ($('garageCarName')) $('garageCarName').textContent = model.def.name + ' · ' + model.def.en;
+
+  const colorRow = $('colorRow');
+  if (colorRow && !colorRow.children.length) {
+    COLORS.forEach((hex) => {
+      const b = document.createElement('button');
+      b.className = 'qbtn';
+      b.style.background = '#' + new THREE.Color(hex).getHexString();
+      b.style.height = '30px';
+      b.style.width = '30px';
+      b.style.padding = '0';
+      b.style.borderRadius = '50%';
+      b.dataset.hex = hex;
+      b.addEventListener('click', () => {
+        const cur = S.models[S.selected];
+        S.garage.setColor(cur.def.id, hex);
+        setCarColor(cur, hex);
+        S.audio.click();
+        renderGarage();
+      });
+      colorRow.appendChild(b);
+    });
+  }
+
+  const list = $('upgradeList');
+  if (list) {
+    list.innerHTML = '';
+    Object.keys(UPGRADES).forEach((key) => {
+      const u = UPGRADES[key];
+      const lvl = c[key] || 0;
+      const price = g.price(id, key);
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(255,255,255,0.04);border:1px solid var(--line);border-radius:12px;padding:8px 12px';
+      const dots = Array.from({ length: u.max }, (_, i) => '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-start:3px;background:' + (i < lvl ? '#ff9a3c' : 'rgba(255,255,255,0.18)') + '"></span>').join('');
+      row.innerHTML =
+        '<div><div style="font-weight:800;font-size:14px">' + u.name + dots + '</div><div class="hint" style="text-align:start">' + u.desc + '</div></div>' +
+        '<button class="btn small' + (price != null ? ' primary' : '') + '" ' + (price == null ? 'disabled' : '') + '>' +
+        (price == null ? 'مكتمل' : price + ' 🪙') + '</button>';
+      const btn = row.querySelector('button');
+      if (price != null) {
+        btn.addEventListener('click', () => {
+          const res = g.buy(id, key);
+          if (res.ok) S.audio.click();
+          else if (res.reason === 'coins') btn.textContent = 'كوينز مش كفاية';
+          renderGarage();
+        });
+      }
+      list.appendChild(row);
+    });
+  }
+  const rep = $('btnRepair');
+  if (rep) {
+    const cost = g.repairCost(id);
+    rep.textContent = cost > 0 ? 'إصلاح · ' + cost + ' 🪙' : 'العربية سليمة';
+    rep.disabled = cost <= 0;
+  }
+}
+
 function cycleCam() {
   S.camMode = S.camMode === 'chase' ? 'far' : S.camMode === 'far' ? 'hood' : 'chase';
   const label = S.camMode === 'chase' ? 'مطاردة' : S.camMode === 'far' ? 'بعيدة' : 'من العربية';
@@ -624,10 +719,12 @@ function startPlay() {
   if (S.damage) {
     S.models.forEach((m) => S.damage.reset(m.dmg));
   }
+  const tuned = S.garage.tunedDef(model.def);
+  if (tuned.color != null) setCarColor(model, tuned.color);
   const dead = $('dead');
   if (dead) dead.classList.add('hidden');
   if (S.bots) S.bots.clear();
-  const veh = S.physics.addVehicle(model, model.def);
+  const veh = S.physics.addVehicle(model, tuned);
   veh.chassis.position.set(spawn.x, 0.1, spawn.z);
   veh.chassis.quaternion.setFromEuler(0, yaw, 0);
   veh.chassis.velocity.set(0, 0, 0);
@@ -636,7 +733,7 @@ function startPlay() {
   S.bodyMap.set(veh.chassis.id, model.dmg);
   S.player = {
     model,
-    def: model.def,
+    def: tuned,
     veh,
     pos: model.group.position,
     yaw,
@@ -697,6 +794,12 @@ function endBattle(won, reason) {
       '<br>عربيات دمرتها: ' + killed +
       '<br>صحة عربيتك: ' + Math.round(S.player ? S.player.model.dmg.health : 0) + '%';
   }
+  const coins = killed * 50 + (won ? 100 : 0);
+  if (S.garage) {
+    S.garage.addCoins(coins);
+    if (S.player) S.garage.setHealth(S.player.model.def.id, S.player.model.dmg ? S.player.model.dmg.health : 100);
+  }
+  if (text) text.innerHTML += '<br>كوينز: +' + coins;
   const el = $('result');
   if (el) el.classList.remove('hidden');
 }
@@ -742,7 +845,8 @@ function carHit(entry, point, strength) {
   const pos = entry.car.group.position;
   const dir = new THREE.Vector3(pos.x, pos.y + 0.7, pos.z).sub(point).normalize();
   S.damage.dent(entry, point, dir, strength);
-  entry.health = Math.max(0, entry.health - Math.min(34, strength * 34));
+  const mul = entry.car.def && entry.car.def.armorMul ? entry.car.def.armorMul : 1;
+  entry.health = Math.max(0, entry.health - Math.min(34, strength * 34) * mul);
   if (entry.health <= 0 && !entry.broken) {
     S.damage.explode(entry);
     const bot = S.bots.bots.find((b) => b.entry === entry);
@@ -944,7 +1048,15 @@ function updateChase(dt) {
 
 function updateShowcase(dt) {
   S.orbit += dt * (S.mode === 'select' ? 0.22 : 0.1);
-  if (S.mode === 'select') {
+  if (S.mode === 'garage') {
+    const c = S.models[S.selected];
+    const p = c.group.position;
+    const want = new THREE.Vector3(p.x + Math.sin(S.orbit) * 6.4, 2.0, p.z + Math.cos(S.orbit) * 6.4);
+    S.camera.position.lerp(want, 1 - Math.pow(0.002, dt));
+    const dir = new THREE.Vector3(p.x - S.camera.position.x, 0, p.z - S.camera.position.z).normalize();
+    const right = new THREE.Vector3(-dir.z, 0, dir.x);
+    S.camera.lookAt(p.x + right.x * 2.9, 0.8, p.z + right.z * 2.9);
+  } else if (S.mode === 'select') {
     const c = S.models[S.selected];
     const p = c.group.position;
     const want = new THREE.Vector3(p.x + Math.sin(S.orbit) * 8.5, 3.1, p.z + Math.cos(S.orbit) * 8.5);
