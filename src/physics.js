@@ -143,12 +143,26 @@ export class Physics {
 
   setInput(v, throttle, brake, steer, handbrake) {
     // engine force fades out at the car's top speed so every car has its own cap
-    const speed = this.speedOf(v);
     const cap = v.def.maxSpeed;
-    const fade = speed > cap * 0.98 ? 0 : 1;
-    const force = throttle * v.maxForce * fade;
+    const fwd = this.forwardSpeed(v);
+    let force = 0;
+    let braking = brake;
+    if (throttle > 0) {
+      const fade = Math.abs(fwd) > cap * 0.98 ? 0 : 1;
+      force = throttle * v.maxForce * fade;
+    } else if (brake > 0 && !handbrake) {
+      // still rolling forward: the brake pedal slows the car;
+      // once it has stopped, the same pedal drives it backwards
+      if (fwd > 0.7) {
+        braking = brake;
+      } else {
+        const revCap = cap * 0.34;
+        braking = 0;
+        force = fwd < -revCap ? 0 : -brake * v.maxForce * 0.62;
+      }
+    }
     v.rearIdx.forEach((i) => v.vehicle.applyEngineForce(-force, i));
-    const b = brake * v.brakeForce + (handbrake ? v.brakeForce * 0.9 : 0);
+    const b = braking * v.brakeForce + (handbrake ? v.brakeForce * 0.9 : 0);
     v.vehicle.setBrake(b, 0);
     for (let i = 0; i < v.wheelCount; i++) v.vehicle.setBrake(b, i);
     const maxSteer = 0.55;
@@ -200,6 +214,13 @@ export class Physics {
   speedOf(v) {
     const vel = v.chassis.velocity;
     return Math.sqrt(vel.x * vel.x + vel.z * vel.z);
+  }
+
+  // signed speed along the car's own nose (+ = driving forwards)
+  forwardSpeed(v) {
+    const vel = v.chassis.velocity;
+    const f = forwardVector(v);
+    return vel.x * f.x + vel.z * f.z;
   }
 }
 
