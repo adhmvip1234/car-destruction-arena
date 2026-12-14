@@ -75,9 +75,12 @@ export class Physics {
     const halfH = Math.max(0.42, dims.radius * 1.15);
     const mass = 700 + def.stats.weight * 13;
 
+    // The body origin sits at ground level so the three.js model (whose origin
+    // is the ground contact) maps onto it one to one.
+    const shapeY = halfH + dims.radius * 0.35;
     const chassis = new CANNON.Body({ mass, material: this.bodyMat });
-    chassis.addShape(new CANNON.Box(new CANNON.Vec3(halfW, halfH, halfL)), new CANNON.Vec3(0, 0, 0));
-    chassis.position.set(carModel.group.position.x, dims.radius + 0.2, carModel.group.position.z);
+    chassis.addShape(new CANNON.Box(new CANNON.Vec3(halfW, halfH, halfL)), new CANNON.Vec3(0, shapeY, 0));
+    chassis.position.set(carModel.group.position.x, 0.05, carModel.group.position.z);
     chassis.allowSleep = false;
     chassis.angularDamping = 0.25;
     this.world.addBody(chassis);
@@ -96,14 +99,14 @@ export class Physics {
           radius: w.radius,
           directionLocal: new CANNON.Vec3(0, -1, 0),
           axleLocal: new CANNON.Vec3(1, 0, 0),
-          suspensionStiffness: 34,
+          suspensionStiffness: 42,
           suspensionRestLength: w.radius * 0.55,
-          frictionSlip: 2.6,
+          frictionSlip: 3.4,
           dampingRelaxation: 2.4,
           dampingCompression: 4.5,
           maxSuspensionForce: 120000,
           rollInfluence: 0.05,
-          chassisConnectionPointLocal: new CANNON.Vec3(side * w.x, 0, w.z),
+          chassisConnectionPointLocal: new CANNON.Vec3(side * w.x, shapeY, w.z),
           maxSuspensionTravel: w.radius * 0.7,
           customSlidingRotationalSpeed: -30,
           useCustomSlidingRotationalSpeed: true,
@@ -118,7 +121,7 @@ export class Physics {
       chassis,
       vehicle,
       mass,
-      maxForce: mass * 9.8 * (0.85 + def.stats.accel / 240),
+      maxForce: mass * 9.8 * (1.25 + def.stats.accel / 150),
       brakeForce: mass * 9.8 * 1.1,
       wheelCount: vehicle.wheelInfos.length,
       engine: 0,
@@ -139,7 +142,11 @@ export class Physics {
   }
 
   setInput(v, throttle, brake, steer, handbrake) {
-    const force = throttle * v.maxForce;
+    // engine force fades out at the car's top speed so every car has its own cap
+    const speed = this.speedOf(v);
+    const cap = v.def.maxSpeed;
+    const fade = speed > cap * 0.98 ? 0 : 1;
+    const force = throttle * v.maxForce * fade;
     v.rearIdx.forEach((i) => v.vehicle.applyEngineForce(-force, i));
     const b = brake * v.brakeForce + (handbrake ? v.brakeForce * 0.9 : 0);
     v.vehicle.setBrake(b, 0);
@@ -157,15 +164,19 @@ export class Physics {
     const m = v.carModel;
     const p = v.chassis.position;
     const q = v.chassis.quaternion;
-    m.group.position.set(p.x, p.y - m.dims.radius * 0.55, p.z);
+    m.group.position.set(p.x, p.y, p.z);
     m.group.quaternion.set(q.x, q.y, q.z, q.w);
+    // wheel world transforms are relative to the body origin already
+    const invQ = new THREE.Quaternion(q.x, q.y, q.z, q.w).invert();
     for (let i = 0; i < v.wheelCount; i++) {
       v.vehicle.updateWheelTransform(i);
       const t = v.vehicle.wheelInfos[i].worldTransform;
       const wheel = m.wheels[i];
       if (!wheel) continue;
-      wheel.steer.position.set(t.position.x, t.position.y, t.position.z);
-      wheel.steer.quaternion.set(t.quaternion.x, t.quaternion.y, t.quaternion.z, t.quaternion.w);
+      const wp = new THREE.Vector3(t.position.x, t.position.y, t.position.z).sub(new THREE.Vector3(p.x, p.y, p.z)).applyQuaternion(invQ);
+      const wq = invQ.clone().multiply(new THREE.Quaternion(t.quaternion.x, t.quaternion.y, t.quaternion.z, t.quaternion.w));
+      wheel.steer.position.copy(wp);
+      wheel.steer.quaternion.copy(wq);
     }
   }
 
@@ -177,6 +188,13 @@ export class Physics {
       o.position.set(b.position.x, b.position.y, b.position.z);
       o.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
     }
+  }
+
+  removeVehicle(v) {
+    v.vehicle.removeFromWorld(this.world);
+    this.world.removeBody(v.chassis);
+    const i = this.vehicles.indexOf(v);
+    if (i >= 0) this.vehicles.splice(i, 1);
   }
 
   speedOf(v) {
