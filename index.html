@@ -162,6 +162,32 @@
     background: linear-gradient(180deg, #57e08a, #21a35a); padding: 9px 16px; border-radius: 11px; font-size: 13px;
   }
   .hint { font-size: 11px; color: var(--dim); text-align: center; }
+  /* short landscape screens (phone held sideways) */
+  @media (max-height: 460px) {
+    h1.title { font-size: clamp(18px, 4.4vw, 30px); }
+    .sub { font-size: 11px; }
+    .screen { gap: 8px; padding: calc(8px + var(--safe-t)) 12px calc(8px + var(--safe-b)); }
+    button.btn { padding: 9px 16px; font-size: 13px; min-width: 120px; border-radius: 11px; }
+    button.btn.small { padding: 7px 11px; font-size: 11px; }
+    #hud .tl { gap: 4px; }
+    .chip { padding: 4px 8px; font-size: 11px; border-radius: 9px; }
+    .chip.small { padding: 3px 6px; font-size: 9px; }
+    #healthOuter { width: 92px; height: 7px; }
+    #minimap { width: 74px; height: 74px; top: calc(52px + var(--safe-t)); }
+    #dial { width: 92px; height: 92px; }
+    #speedNum { font-size: 16px; bottom: calc(46px + var(--safe-b)); left: calc(38px + var(--safe-l)); width: 38px; }
+    #speedUnit { font-size: 7px; bottom: calc(38px + var(--safe-b)); left: calc(38px + var(--safe-l)); width: 38px; }
+    #gear { font-size: 10px; bottom: calc(30px + var(--safe-b)); left: calc(42px + var(--safe-l)); }
+    #steerPad { width: 116px; height: 62px; bottom: calc(104px + var(--safe-b)); }
+    #steerPad .arrow { width: 40px; height: 44px; line-height: 44px; font-size: 18px; }
+    .pedal { width: 62px; height: 62px; font-size: 10px; }
+    #pedalGas { width: 70px; height: 70px; }
+    #sideBtns { flex-direction: row; bottom: calc(84px + var(--safe-b)); right: calc(12px + var(--safe-r)); gap: 6px; }
+    .side { width: 48px; height: 34px; font-size: 9px; border-radius: 9px; }
+    #btnPause { width: 36px !important; height: 30px !important; }
+    #btnSwitchCar { width: 50px !important; }
+    #garage .panel { width: min(400px, 62vw) !important; }
+  }
   @media (max-width: 560px) {
     #steerPad { width: 128px; height: 76px; bottom: calc(146px + var(--safe-b)); }
     #steerPad .arrow { width: 48px; height: 56px; line-height: 56px; font-size: 22px; }
