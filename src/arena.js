@@ -3,10 +3,12 @@
 // drifting dust and fire smoke. Also owns the sky and the cinematic lighting.
 import * as THREE from 'three';
 import { rng, floorTexture, concreteWallTexture, metalTexture, hazardTexture, woodTexture, rubberTexture, dustSprite, smokeSprite } from './textures.js';
+import { mapOf } from './maps.js';
 
 export const ARENA = { half: 62, wallHeight: 3.4 };
 
-export function buildArena(scene, q, renderer) {
+export function buildArena(scene, q, renderer, mapId) {
+  const M = mapOf(mapId);
   const group = new THREE.Group();
   scene.add(group);
   const rand = rng(90210);
@@ -19,9 +21,9 @@ export function buildArena(scene, q, renderer) {
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      top: { value: new THREE.Color(0x1c2a44) },
-      mid: { value: new THREE.Color(0x8f6b57) },
-      bot: { value: new THREE.Color(0xe0a166) },
+      top: { value: new THREE.Color(M.sky.top) },
+      mid: { value: new THREE.Color(M.sky.mid) },
+      bot: { value: new THREE.Color(M.sky.bot) },
     },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader:
@@ -35,10 +37,10 @@ export function buildArena(scene, q, renderer) {
   group.add(sky);
 
   // ---------- lights ----------
-  const hemi = new THREE.HemisphereLight(0xa9c3e0, 0x5a5040, 1.05);
+  const hemi = new THREE.HemisphereLight(M.hemi[0], M.hemi[1], M.hemi[2]);
   group.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xffd9ab, 2.9);
+  const sun = new THREE.DirectionalLight(M.sun[0], M.sun[1]);
   sun.position.set(-70, 60, 55);
   sun.castShadow = !!q.shadows;
   if (q.shadows) {
@@ -56,23 +58,23 @@ export function buildArena(scene, q, renderer) {
   group.add(sun);
   group.add(sun.target);
 
-  const fill = new THREE.DirectionalLight(0x6d86b8, 0.6);
+  const fill = new THREE.DirectionalLight(M.fill[0], M.fill[1]);
   fill.position.set(60, 30, -60);
   group.add(fill);
 
-  scene.fog = new THREE.FogExp2(0xc79a72, q.fogDensity);
+  scene.fog = new THREE.FogExp2(M.fog, q.fogDensity * M.fogMul);
 
   // ---------- floor ----------
   const floorTex = floorTexture(tex);
   floorTex.repeat.set(20, 20);
-  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.92, metalness: 0.05, color: 0xffffff });
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.92, metalness: 0.05, color: M.floor });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = !!q.shadows;
   group.add(floor);
 
   // painted centre ring + markings
-  const paintMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.85, metalness: 0.0 });
+  const paintMat = new THREE.MeshStandardMaterial({ color: M.paint, roughness: 0.85, metalness: 0.0 });
   const ring = new THREE.Mesh(new THREE.RingGeometry(12.4, 13.4, 64), paintMat);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.02;
@@ -90,7 +92,7 @@ export function buildArena(scene, q, renderer) {
     group.add(l);
   }
   // zone paint: 4 quadrants tinted differently
-  const zoneCols = [0x2f5d3a, 0x5c3a2a, 0x3a3a5c, 0x5c4a20];
+  const zoneCols = M.zone;
   const zoneGeo = new THREE.PlaneGeometry(30, 30);
   for (let i = 0; i < 4; i++) {
     const z = new THREE.Mesh(zoneGeo, new THREE.MeshStandardMaterial({ color: zoneCols[i], transparent: true, opacity: 0.16, roughness: 0.9 }));
@@ -102,8 +104,8 @@ export function buildArena(scene, q, renderer) {
   // ---------- perimeter walls ----------
   const wallTex = concreteWallTexture(tex);
   wallTex.repeat.set(2, 1);
-  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95, metalness: 0.03 });
-  const steelMat = new THREE.MeshStandardMaterial({ map: metalTexture(tex), color: 0xa5aab2, roughness: 0.55, metalness: 0.5 });
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95, metalness: 0.03, color: M.wall });
+  const steelMat = new THREE.MeshStandardMaterial({ map: metalTexture(tex), color: M.steel, roughness: 0.55, metalness: 0.5 });
 
   const panelW = 6.2;
   const panels = [];
@@ -254,7 +256,7 @@ export function buildArena(scene, q, renderer) {
   const hazardMat = new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.7, metalness: 0.2 });
 
   const barrierSlots = [];
-  const bCount = q.barriers;
+  const bCount = Math.max(4, Math.round(q.barriers * M.props.barriers));
   for (let i = 0; i < bCount; i++) {
     const a = (i / bCount) * Math.PI * 2;
     const rad = 26 + (i % 3) * 9;
@@ -287,7 +289,7 @@ export function buildArena(scene, q, renderer) {
   const rubberTex = rubberTexture(Math.min(tex, 256));
   const tyreMat = new THREE.MeshStandardMaterial({ map: rubberTex, color: 0x2a2b2f, roughness: 0.95, metalness: 0.05 });
   const tyreGeo = new THREE.TorusGeometry(0.52, 0.22, 8, 16);
-  const tyreCount = q.tyres;
+  const tyreCount = Math.max(6, Math.round(q.tyres * M.props.tyres));
   const tyreMesh = new THREE.InstancedMesh(tyreGeo, tyreMat, tyreCount);
   tyreMesh.castShadow = !!q.shadows;
   for (let i = 0; i < tyreCount; i++) {
@@ -308,7 +310,7 @@ export function buildArena(scene, q, renderer) {
   // ---------- explosive barrels ----------
   const barrelBodyMat = new THREE.MeshStandardMaterial({ color: 0xb3241d, roughness: 0.55, metalness: 0.55 });
   const barrelGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.05, 14, 1);
-  const barrelCount = q.barrels;
+  const barrelCount = Math.max(4, Math.round(q.barrels * M.props.barrels));
   const barrelMesh = new THREE.InstancedMesh(barrelGeo, barrelBodyMat, barrelCount);
   barrelMesh.castShadow = !!q.shadows;
   const bandGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.16, 14, 1);
@@ -337,7 +339,7 @@ export function buildArena(scene, q, renderer) {
   const woodTex = woodTexture(tex);
   const crateMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85, metalness: 0.02 });
   const crateGeo = new THREE.BoxGeometry(1.25, 1.25, 1.25);
-  const crateCount = q.crates;
+  const crateCount = Math.max(3, Math.round(q.crates * M.props.crates));
   const crateMesh = new THREE.InstancedMesh(crateGeo, crateMat, crateCount);
   crateMesh.castShadow = !!q.shadows;
   crateMesh.receiveShadow = !!q.shadows;
@@ -405,11 +407,106 @@ export function buildArena(scene, q, renderer) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const m = new THREE.PointsMaterial({ map: dustTex, size: 1.5, transparent: true, opacity: 0.32, depthWrite: false, color: 0xd9c6a8 });
+    const m = new THREE.PointsMaterial({ map: dustTex, size: 1.5, transparent: true, opacity: 0.32, depthWrite: false, color: M.dust });
     dust = new THREE.Points(g, m);
     dust.frustumCulled = false;
     dust.userData = { drift };
     group.add(dust);
+  }
+
+  // ---------- map-specific structures ----------
+  const extraMats = {
+    container: new THREE.MeshStandardMaterial({ map: metalTexture(tex), roughness: 0.6, metalness: 0.5 }),
+    pillar: new THREE.MeshStandardMaterial({ map: concreteWallTexture(tex), color: 0xb6b3a8, roughness: 0.95, metalness: 0.02 }),
+    tier: new THREE.MeshStandardMaterial({ map: concreteWallTexture(tex), color: 0xd8d2c2, roughness: 0.92, metalness: 0.02 }),
+  };
+  if (M.extra === 'containers') {
+    // stacked shipping containers in two rows - tight corridors, no long straights
+    const cols = [0x2f5f8a, 0x9a3b2e, 0x2f6b45, 0x8a6a2a, 0x5c4a7a];
+    const geo = new THREE.BoxGeometry(6.1, 2.6, 2.45);
+    const count = 12;
+    const mesh = new THREE.InstancedMesh(geo, extraMats.container, count);
+    mesh.castShadow = !!q.shadows;
+    mesh.receiveShadow = !!q.shadows;
+    const cc = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      const row = i < 6 ? -1 : 1;
+      const k = i % 6;
+      const x = -34 + k * 13.6 + (rand() - 0.5) * 1.2;
+      const z = row * (33 + rand() * 4);
+      const yaw = (row < 0 ? 0 : Math.PI / 2) + (rand() - 0.5) * 0.12;
+      const stacked = k % 3 === 0 ? 1 : 0;
+      q4.setFromEuler(new THREE.Euler(0, yaw, 0));
+      m4.compose(v3.set(x, 1.3 + stacked * 2.6, z), q4, s3.set(1, 1, 1));
+      mesh.setMatrixAt(i, m4);
+      cc.setHex(cols[i % cols.length]);
+      mesh.setColorAt(i, cc);
+      colliders.push({ x, z, r: 3.0 });
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+  } else if (M.extra === 'pillars') {
+    // a grid of concrete columns you can weave between
+    const geo = new THREE.CylinderGeometry(0.85, 0.95, 6.4, 12, 1);
+    const spots = [];
+    [-30, 0, 30].forEach((px) => {
+      [-30, 0, 30].forEach((pz) => {
+        if (px !== 0 || pz !== 0) spots.push({ x: px, z: pz });
+      });
+    });
+    const mesh = new THREE.InstancedMesh(geo, extraMats.pillar, spots.length);
+    mesh.castShadow = !!q.shadows;
+    mesh.receiveShadow = !!q.shadows;
+    spots.forEach((s, i) => {
+      q4.setFromEuler(new THREE.Euler(0, rand() * 0.4, 0));
+      m4.compose(v3.set(s.x, 3.2, s.z), q4, s3.set(1, 1, 1));
+      mesh.setMatrixAt(i, m4);
+      colliders.push({ x: s.x, z: s.z, r: 1.15 });
+    });
+    group.add(mesh);
+  } else if (M.extra === 'stands') {
+    // three stepped rings of seating hugging the wall
+    const tiers = 3;
+    const segs = 28;
+    const geo = new THREE.BoxGeometry(13.2, 1, 2.6);
+    const mesh = new THREE.InstancedMesh(geo, extraMats.tier, tiers * segs);
+    mesh.castShadow = !!q.shadows;
+    mesh.receiveShadow = !!q.shadows;
+    let n = 0;
+    for (let t = 0; t < tiers; t++) {
+      const rad = 55.5 - t * 2.4;
+      const h = 1.1 + t * 1.5;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        q4.setFromEuler(new THREE.Euler(0, -a, 0));
+        m4.compose(v3.set(Math.cos(a) * rad, h / 2, Math.sin(a) * rad), q4, s3.set(1, h, 1));
+        mesh.setMatrixAt(n++, m4);
+      }
+    }
+    mesh.count = n;
+    group.add(mesh);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      colliders.push({ x: Math.cos(a) * 56, z: Math.sin(a) * 56, r: 3.2 });
+    }
+  } else if (M.extra === 'maze') {
+    // a ring of barriers forcing close-quarters fights
+    const geo = new THREE.BoxGeometry(3.6, 1.05, 0.5);
+    const count = 14;
+    const mesh = new THREE.InstancedMesh(geo, barrierMat, count);
+    mesh.castShadow = !!q.shadows;
+    mesh.receiveShadow = !!q.shadows;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + 0.22;
+      const rad = i % 2 ? 17 : 33;
+      const x = Math.cos(a) * rad;
+      const z = Math.sin(a) * rad;
+      q4.setFromEuler(new THREE.Euler(0, a + Math.PI / 2, 0));
+      m4.compose(v3.set(x, 0.52, z), q4, s3.set(1, 1, 1));
+      mesh.setMatrixAt(i, m4);
+      colliders.push({ x, z, r: 1.9 });
+    }
+    group.add(mesh);
   }
 
   const clock = { t: 0 };
@@ -445,5 +542,5 @@ export function buildArena(scene, q, renderer) {
     sky.position.set(0, 0, 0);
   }
 
-  return { group, update, colliders, sun, hemi, spotLights, fires, ARENA };
+  return { group, update, colliders, sun, hemi, spotLights, fires, ARENA, map: M };
 }
