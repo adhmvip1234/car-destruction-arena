@@ -9,6 +9,7 @@ import { Physics } from './physics.js';
 import { DamageSystem } from './damage.js';
 import { Bots } from './bots.js';
 import { Garage, UPGRADES, COLORS } from './garage.js';
+import { MAPS, mapOf } from './maps.js';
 
 const $ = (id) => document.getElementById(id);
 const VERSION = '1.0.0';
@@ -84,7 +85,9 @@ async function boot() {
 
   const preset = S.quality.preset;
   await progress(14, 'بنصب الساحة والحواجز…');
-  S.arena = buildArena(scene, Object.assign({ level: S.quality.level }, preset), renderer);
+  const mapId = savedMap();
+  S.mapId = mapId;
+  S.arena = buildArena(scene, Object.assign({ level: S.quality.level }, preset), renderer, mapId);
 
   await progress(30, 'بنبني السيارات السبع…');
   for (let i = 0; i < CARS.length; i++) {
@@ -121,6 +124,7 @@ async function boot() {
 
   await progress(92, 'بنجهز لوحة التحكم…');
   bindUI();
+  buildMapRow();
   applyQuality(S.quality.level);
   $('verNum').textContent = VERSION;
 
@@ -450,6 +454,47 @@ function bindHold(el, key) {
   el.addEventListener('pointerup', off);
   el.addEventListener('pointercancel', off);
   el.addEventListener('pointerleave', off);
+}
+
+function savedMap() {
+  try {
+    const p = new URLSearchParams(location.search).get('map');
+    if (p) {
+      const id = mapOf(p).id;
+      localStorage.setItem('cda_map', id);
+      return id;
+    }
+    return mapOf(localStorage.getItem('cda_map')).id;
+  } catch (e) {
+    return 'desert';
+  }
+}
+
+// A different map means a different arena built from scratch, so the choice is
+// saved and the page reloads straight into it - no half-rebuilt scene.
+function buildMapRow() {
+  const row = $('mapRow');
+  if (!row) return;
+  row.innerHTML = '';
+  const cur = mapOf(S.mapId);
+  MAPS.forEach((m) => {
+    const b = document.createElement('button');
+    b.className = 'btn small' + (m.id === cur.id ? ' on' : '');
+    b.textContent = m.name;
+    b.addEventListener('click', () => {
+      if (m.id === cur.id) return;
+      S.audio.click();
+      try {
+        localStorage.setItem('cda_map', m.id);
+      } catch (e) {}
+      const el = $('mapHint');
+      if (el) el.textContent = 'بنحضّر خريطة ' + m.name + '…';
+      setTimeout(() => location.reload(), 120);
+    });
+    row.appendChild(b);
+  });
+  const hint = $('mapHint');
+  if (hint) hint.textContent = 'الخريطة: ' + cur.name;
 }
 
 function bindUI() {
