@@ -796,7 +796,7 @@ function updateDrive(dt) {
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(m.group.quaternion);
   if (up.y < 0.4) P.flipT += dt;
   else P.flipT = 0;
-  if (P.flipT > 2.5 || k.KeyR) resetCar();
+  if (P.flipT > 1.6 || k.KeyR) resetCar();
 
   // body lean is handled by the physics body now; keep a little roll for feel
   const targetPitch = brake * 0.02 - throttle * 0.015;
