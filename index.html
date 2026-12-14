@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0e1218" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>Car Destruction Arena — ساحة تدمير السيارات</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: rgba(14, 18, 24, 0.88);
+    --panel2: rgba(24, 30, 38, 0.92);
+    --line: rgba(255, 255, 255, 0.12);
+    --txt: #eef2f6;
+    --dim: #9aa6b4;
+    --hot: #ff7a1a;
+    --hot2: #ffb347;
+    --ok: #35d07f;
+    --bad: #ff4747;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-l: env(safe-area-inset-left, 0px);
+    --safe-r: env(safe-area-inset-right, 0px);
+    --safe-t: env(safe-area-inset-top, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--txt);
+    font-family: "Noto Kufi Arabic", "Cairo", "Segoe UI", Tahoma, system-ui, -apple-system, sans-serif;
+    overflow: hidden; overscroll-behavior: none; user-select: none;
+  }
+  canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hidden { display: none !important; }
+  .screen {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: radial-gradient(120% 90% at 50% 0%, rgba(255, 122, 26, 0.18), transparent 60%),
+                radial-gradient(90% 70% at 50% 100%, rgba(20, 40, 70, 0.55), transparent 65%),
+                rgba(6, 9, 13, 0.82);
+    backdrop-filter: blur(3px); z-index: 20; padding: calc(18px + var(--safe-t)) 18px calc(18px + var(--safe-b));
+    overflow-y: auto;
+  }
+  h1.title {
+    margin: 0; font-size: clamp(26px, 7vw, 54px); line-height: 1.15; text-align: center;
+    letter-spacing: 0.5px; font-weight: 800;
+    background: linear-gradient(180deg, #fff 10%, var(--hot2) 55%, var(--hot) 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    text-shadow: 0 8px 40px rgba(255, 122, 26, 0.35);
+  }
+  .sub { color: var(--dim); font-size: clamp(12px, 3.4vw, 16px); text-align: center; margin: 0; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  button.btn {
+    font-family: inherit; font-size: clamp(14px, 3.8vw, 18px); font-weight: 700; color: #fff;
+    background: linear-gradient(180deg, #2a333f, #1a212a);
+    border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 26px; min-width: 170px; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transition: transform 0.08s ease, filter 0.15s ease;
+  }
+  button.btn:active { transform: scale(0.97); filter: brightness(1.15); }
+  button.btn.primary {
+    background: linear-gradient(180deg, #ffa040, #e35a06);
+    border-color: rgba(255, 200, 140, 0.5);
+    box-shadow: 0 10px 30px rgba(255, 110, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    color: #1a1006;
+  }
+  button.btn.small { min-width: 0; padding: 10px 16px; font-size: 14px; border-radius: 11px; }
+
+  /* loading */
+  #loader { z-index: 40; background: #080b10; }
+  #loader .brand { font-size: 12px; letter-spacing: 4px; color: var(--hot2); }
+  #loaderBarOuter { width: min(420px, 80vw); height: 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; border: 1px solid var(--line); }
+  #loaderBar { height: 100%; width: 0%; background: linear-gradient(90deg, #ff7a1a, #ffc247); transition: width 0.25s ease; }
+  #loaderText { font-size: 13px; color: var(--dim); min-height: 20px; text-align: center; }
+  #loaderErr { color: var(--bad); font-size: 12px; max-width: 90vw; text-align: center; white-space: pre-wrap; }
+
+  /* car select */
+  #select { justify-content: flex-start; padding-top: calc(14px + var(--safe-t)); }
+  #carList { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; width: min(1000px, 96vw); }
+  .carCard {
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
+    cursor: pointer; transition: border-color 0.15s, transform 0.1s; position: relative;
+  }
+  .carCard:active { transform: scale(0.98); }
+  .carCard.sel { border-color: var(--hot); box-shadow: 0 0 0 1px var(--hot), 0 10px 26px rgba(255, 122, 26, 0.25); }
+  .carCard .nm { font-weight: 800; font-size: 15px; }
+  .carCard .en { font-size: 11px; color: var(--dim); letter-spacing: 0.6px; direction: ltr; text-align: right; }
+  .swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; margin-inline-start: 6px; vertical-align: -2px; border: 1px solid rgba(255, 255, 255, 0.3); }
+  .stat { display: grid; grid-template-columns: 52px 1fr; gap: 6px; align-items: center; font-size: 11px; color: var(--dim); margin-top: 5px; }
+  .bar { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ff7a1a, #ffc247); }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #hud .tl { position: absolute; top: calc(10px + var(--safe-t)); inset-inline-start: calc(12px + var(--safe-l)); display: flex; flex-direction: column; gap: 8px; }
+  #hud .tr { position: absolute; top: calc(10px + var(--safe-t)); inset-inline-end: calc(12px + var(--safe-r)); display: flex; gap: 8px; align-items: flex-start; pointer-events: auto; }
+  .chip {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 7px 12px; font-size: 13px; font-weight: 700; backdrop-filter: blur(6px);
+  }
+  .chip.small { font-size: 11px; padding: 5px 9px; color: var(--dim); font-weight: 600; }
+  #healthWrap { display: flex; align-items: center; gap: 8px; }
+  #healthOuter { width: 150px; height: 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; border: 1px solid var(--line); }
+  #healthFill { height: 100%; width: 100%; background: linear-gradient(90deg, #35d07f, #9ae66e); transition: width 0.2s; }
+  #minimap { position: absolute; inset-inline-end: calc(12px + var(--safe-r)); top: calc(64px + var(--safe-t)); width: 108px; height: 108px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 11, 16, 0.72); }
+  #dial { position: absolute; inset-inline-start: calc(10px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); width: 132px; height: 132px; }
+  #gear { position: absolute; inset-inline-start: calc(52px + var(--safe-l)); bottom: calc(44px + var(--safe-b)); font-size: 13px; font-weight: 800; color: var(--hot2); }
+  #speedNum { position: absolute; inset-inline-start: calc(44px + var(--safe-l)); bottom: calc(62px + var(--safe-b)); font-size: 22px; font-weight: 800; }
+  #speedUnit { position: absolute; inset-inline-start: calc(46px + var(--safe-l)); bottom: calc(48px + var(--safe-b)); font-size: 9px; color: var(--dim); letter-spacing: 1px; }
+
+  /* touch controls */
+  #controls { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+  .pad { position: absolute; pointer-events: auto; }
+  #steerPad {
+    direction: ltr;
+    inset-inline-start: calc(14px + var(--safe-l)); bottom: calc(150px + var(--safe-b));
+    width: 148px; height: 84px; border-radius: 18px;
+    background: linear-gradient(180deg, rgba(30, 38, 48, 0.9), rgba(16, 21, 28, 0.9));
+    border: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 8px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  }
+  #steerPad .arrow { font-size: 26px; color: var(--hot2); width: 58px; text-align: center; line-height: 62px; height: 62px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+  #steerPad .arrow.on { background: rgba(255, 122, 26, 0.35); color: #fff; }
+  #steerKnob { width: 8px; }
+  #pedals { inset-inline-end: calc(14px + var(--safe-r)); bottom: calc(16px + var(--safe-b)); display: flex; gap: 10px; align-items: flex-end; }
+  .pedal {
+    pointer-events: auto; width: 84px; height: 84px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 35%, rgba(60, 70, 84, 0.95), rgba(18, 23, 30, 0.95));
+    border: 1px solid var(--line); display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 800; color: var(--txt); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  }
+  .pedal.on { background: radial-gradient(circle at 50% 35%, #ffa040, #c14a00); color: #1a1006; }
+  #pedalGas { width: 92px; height: 92px; }
+  #sideBtns { position: absolute; inset-inline-end: calc(14px + var(--safe-r)); bottom: calc(120px + var(--safe-b)); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+  .side {
+    width: 60px; height: 46px; border-radius: 12px; font-size: 11px; font-weight: 800;
+    background: linear-gradient(180deg, rgba(30, 38, 48, 0.92), rgba(16, 21, 28, 0.92));
+    border: 1px solid var(--line); color: var(--txt); display: flex; align-items: center; justify-content: center;
+  }
+  .side.on { background: linear-gradient(180deg, #ffa040, #c14a00); color: #1a1006; }
+  #btnNitro { border-color: rgba(120, 200, 255, 0.5); color: #9ad8ff; }
+
+  /* settings */
+  #settings .panel, #about .panel, #pause .panel {
+    width: min(560px, 94vw); background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .panel h2 { margin: 0; font-size: 18px; }
+  .qrow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .qbtn { padding: 10px 4px; border-radius: 11px; font-size: 12px; font-weight: 700; background: #1b222b; color: var(--txt); border: 1px solid var(--line); font-family: inherit; }
+  .qbtn.on { background: linear-gradient(180deg, #ffa040, #d95804); color: #1a1006; border-color: rgba(255, 200, 140, 0.5); }
+  .dev { font-size: 12px; color: var(--dim); line-height: 1.9; }
+  .dev b { color: var(--txt); }
+  a.wa {
+    display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: #0c1a10; font-weight: 800;
+    background: linear-gradient(180deg, #57e08a, #21a35a); padding: 9px 16px; border-radius: 11px; font-size: 13px;
+  }
+  .hint { font-size: 11px; color: var(--dim); text-align: center; }
+  @media (max-width: 560px) {
+    #steerPad { width: 128px; height: 76px; bottom: calc(146px + var(--safe-b)); }
+    #steerPad .arrow { width: 48px; height: 56px; line-height: 56px; font-size: 22px; }
+    .pedal { width: 72px; height: 72px; }
+    #pedalGas { width: 80px; height: 80px; }
+    #dial { width: 110px; height: 110px; }
+    #minimap { width: 88px; height: 88px; }
+  }
+  @media (orientation: portrait) {
+    #rotate { display: flex; }
+  }
+  #rotate {
+    display: none; position: fixed; inset: 0; z-index: 60; background: #080b10;
+    align-items: center; justify-content: center; flex-direction: column; gap: 12px; text-align: center; padding: 24px;
+  }
+  #rotate .ico { font-size: 44px; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="rotate">
+  <div class="ico">📱↻</div>
+  <div style="font-weight:800;font-size:18px">لف الموبايل بالعرض</div>
+  <div class="hint">اللعبة مصممة أفقياً زي ألعاب السيارات</div>
+</div>
+
+<!-- loading -->
+<div id="loader" class="screen">
+  <div class="brand">7ADHM STUDIOS</div>
+  <h1 class="title">CAR DESTRUCTION ARENA</h1>
+  <div class="sub">ساحة تدمير السيارات</div>
+  <div id="loaderBarOuter"><div id="loaderBar"></div></div>
+  <div id="loaderText">بنبدأ التحميل…</div>
+  <div id="loaderErr"></div>
+</div>
+
+<!-- main menu -->
+<div id="menu" class="screen hidden">
+  <div class="brand" style="font-size:12px;letter-spacing:4px;color:#ffb347">7ADHM STUDIOS</div>
+  <h1 class="title">CAR DESTRUCTION ARENA</h1>
+  <p class="sub">ساحة تدمير السيارات — 7 سيارات، ساحة ضخمة، ومحرك حقيقي</p>
+  <div class="row" style="margin-top:6px">
+    <button class="btn primary" id="btnPlay">ابدأ القيادة</button>
+    <button class="btn" id="btnGarage">السيارات السبع</button>
+  </div>
+  <div class="row">
+    <button class="btn small" id="btnSettings">الإعدادات</button>
+    <button class="btn small" id="btnAbout">المطور</button>
+  </div>
+  <div class="hint">المرحلة 1: الساحة والسيارات — القيادة التجريبية شغالة، القتال والتدمير في المراحل الجاية</div>
+</div>
+
+<!-- car select -->
+<div id="select" class="screen hidden">
+  <div style="display:flex;align-items:center;justify-content:space-between;width:min(1000px,96vw);gap:10px">
+    <h2 style="margin:0;font-size:18px">اختار عربيتك</h2>
+    <button class="btn small" id="btnSelectBack">رجوع</button>
+  </div>
+  <div id="carList"></div>
+  <div class="hint">دوس على العربية تشوفها في الساحة، وبعدين اضغط "انزل بالعربية"</div>
+  <button class="btn primary" id="btnDriveSelected">انزل بالعربية</button>
+</div>
+
+<!-- settings -->
+<div id="settings" class="screen hidden">
+  <div class="panel">
+    <h2>الإعدادات</h2>
+    <div>
+      <div class="sub" style="text-align:start;margin-bottom:8px">جودة الجرافيك</div>
+      <div class="qrow" id="qualityRow">
+        <button class="qbtn" data-q="low">منخفضة</button>
+        <button class="qbtn" data-q="medium">متوسطة</button>
+        <button class="qbtn" data-q="high">عالية</button>
+        <button class="qbtn" data-q="ultra">فائقة</button>
+        <button class="qbtn" data-q="auto">تلقائي</button>
+      </div>
+    </div>
+    <div class="row" style="justify-content:flex-start">
+      <button class="btn small" id="btnSound">الصوت: شغال</button>
+      <button class="btn small" id="btnCamMode">الكاميرا: مطاردة</button>
+    </div>
+    <div class="dev">
+      <b>الجودة الحالية:</b> <span id="qNow">—</span> · <b>FPS:</b> <span id="fpsNow">—</span><br>
+      التحكم: أسهم الكيبورد أو WASD للقيادة، Space فرامل يد، Shift نيترو، C كاميرا.
+    </div>
+    <button class="btn primary" id="btnCloseSettings">تمام</button>
+  </div>
+</div>
+
+<!-- about / developer -->
+<div id="about" class="screen hidden">
+  <div class="panel">
+    <h2>المطور</h2>
+    <div class="dev">
+      <b>الاسم:</b> ادهم ياسر محمد<br>
+      <b>الاستوديو:</b> 7adhm Studios<br>
+      <b>اللعبة:</b> Car Destruction Arena — المرحلة 1 (الساحة + 7 سيارات)<br>
+      <b>المحرك:</b> Three.js · WebGL<br>
+      <b>النسخة:</b> <span id="verNum">1.0.0</span>
+    </div>
+    <a class="wa" id="waBtn" href="https://wa.me/201097399624" target="_blank" rel="noopener">واتساب المطور 01097399624</a>
+    <button class="btn" id="btnCloseAbout">رجوع</button>
+  </div>
+</div>
+
+<!-- pause -->
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <h2>وقفة</h2>
+    <div class="row">
+      <button class="btn primary" id="btnResume">كمل</button>
+      <button class="btn" id="btnRestart">من الأول</button>
+      <button class="btn" id="btnToMenu">القائمة</button>
+    </div>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="tl">
+    <div class="chip" id="carNameHud">—</div>
+    <div id="healthWrap">
+      <div class="chip small" style="padding:4px 8px">صحة</div>
+      <div id="healthOuter"><div id="healthFill"></div></div>
+      <div class="chip small" style="padding:4px 8px" id="healthVal">100%</div>
+    </div>
+    <div class="chip small" id="fpsChip">—</div>
+  </div>
+  <div class="tr">
+    <button class="side" id="btnPause" style="width:46px;height:38px">⏸</button>
+    <button class="side" id="btnSwitchCar" style="width:64px">تبديل</button>
+  </div>
+  <canvas id="minimap" width="216" height="216"></canvas>
+  <canvas id="dial" width="264" height="264"></canvas>
+  <div id="speedNum">0</div>
+  <div id="speedUnit">KM/H</div>
+  <div id="gear">D</div>
+</div>
+
+<div id="controls" class="hidden">
+  <div id="steerPad" class="pad">
+    <div class="arrow" id="steerLeft">◀</div>
+    <div id="steerKnob"></div>
+    <div class="arrow" id="steerRight">▶</div>
+  </div>
+  <div id="pedals" class="pad">
+    <div class="pedal" id="pedalBrake">فرامل</div>
+    <div class="pedal" id="pedalGas">بنزين</div>
+  </div>
+  <div id="sideBtns" class="pad">
+    <div class="side" id="btnNitro">نيترو</div>
+    <div class="side" id="btnHandbrake">هاند</div>
+    <div class="side" id="btnCam">كاميرا</div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="src/main.js"></script>
+<script>
+  window.addEventListener('error', function (e) {
+    var el = document.getElementById('loaderErr');
+    if (el) el.textContent = 'خطأ: ' + (e.message || 'unknown') + (e.filename ? '\n' + e.filename + ':' + e.lineno : '');
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var el = document.getElementById('loaderErr');
+    if (el) el.textContent = 'خطأ: ' + ((e.reason && e.reason.message) || e.reason || 'unknown');
+  });
+</script>
+</body>
+</html>
