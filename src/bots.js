@@ -16,6 +16,11 @@ export class Bots {
     this.physics = physics;
     this.damage = damage;
     this.bots = [];
+    this.blindSpots = [];
+  }
+
+  setBlindSpots(spots) {
+    this.blindSpots = spots;
   }
 
   spawn(model, entry, startPos, yaw) {
@@ -43,6 +48,11 @@ export class Bots {
       this.physics.removeVehicle(b.veh);
     });
     this.bots = [];
+    this.blindSpots = [];
+  }
+
+  setBlindSpots(spots) {
+    this.blindSpots = spots;
   }
 
   // targets: [{ pos: Vector3, dead: bool }]
@@ -112,7 +122,19 @@ export class Bots {
         return;
       }
 
-      // low health: keep fighting but avoid head-on suicide runs
+      // smoke in the eyes: wobble and slow down inside a cloud
+      for (let i = 0; i < this.blindSpots.length; i++) {
+        const c = this.blindSpots[i];
+        const dx = p.x - c.x;
+        const dz = p.z - c.z;
+        if (dx * dx + dz * dz < c.r * c.r) {
+          steer = Math.max(-1, Math.min(1, steer + (Math.random() - 0.5) * 0.9));
+          throttle *= 0.55;
+          break;
+        }
+      }
+
+      // low health: keep avoiding head-on suicide runs
       if (b.entry && b.entry.health < 35 && dist < 9) {
         throttle = 0.6;
         steer = -steer;
