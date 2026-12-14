@@ -5,6 +5,7 @@ import { buildArena, ARENA } from './arena.js';
 import { CARS, buildCar, setCarColor } from './cars.js';
 import { AudioEngine } from './audio.js';
 import { skidTexture, dustSprite } from './textures.js';
+import { Physics } from './physics.js';
 
 const $ = (id) => document.getElementById(id);
 const VERSION = '1.0.0';
@@ -90,7 +91,11 @@ async function boot() {
     await progress(30 + ((i + 1) / CARS.length) * 48, 'بنبني: ' + def.name + ' — ' + def.en);
   }
 
-  await progress(82, 'بنظبط الإضاءة والظلال…');
+  await progress(80, 'بنظبط الفيزياء…');
+  S.physics = new Physics();
+  S.physics.addArenaColliders(S.arena.colliders, ARENA.half);
+  S.models.forEach((car) => addParkedBody(car));
+  await progress(84, 'بنظبط الإضاءة والظلال…');
   initSkid();
   initDust();
   buildMinimapBg();
@@ -314,7 +319,7 @@ function drawMinimap() {
   if (!P) return;
   const sc = S.minimapScale;
   g.save();
-  g.translate(108 + P.pos.x * sc, 108 + P.pos.z * sc);
+  g.translate(108 + P.model.group.position.x * sc, 108 + P.model.group.position.z * sc);
   g.rotate(Math.PI - P.yaw);
   g.fillStyle = '#ff7a1a';
   g.beginPath();
@@ -485,6 +490,7 @@ function bindUI() {
   $('btnToMenu').addEventListener('click', () => {
     togglePause(false);
     S.mode = 'menu';
+    if (S.player && S.player.veh) S.physics.removeVehicle(S.player.veh);
     S.player = null;
     $('hud').classList.add('hidden');
     $('controls').classList.add('hidden');
@@ -495,6 +501,13 @@ function bindUI() {
     });
   });
   $('btnSwitchCar').addEventListener('click', () => {
+    if (S.player && S.player.veh) S.physics.removeVehicle(S.player.veh);
+    if (S.player) {
+      S.player.model.group.position.copy(S.player.model.home.pos);
+      S.player.model.group.rotation.set(0, S.player.model.home.yaw, 0);
+      addParkedBody(S.player.model);
+    }
+    S.player = null;
     S.mode = 'select';
     showScreen('select');
     $('hud').classList.add('hidden');
@@ -544,31 +557,94 @@ function togglePause(force) {
 }
 
 // ---------------------------------------------------------------- play
+function addParkedBody(car) {
+  if (!S.physics || car.staticBody) return;
+  car.staticBody = S.physics.addStaticBox(
+    car.group.position.x,
+    Math.max(0.6, car.dims.radius * 0.9),
+    car.group.position.z,
+    car.dims.width * 0.42,
+    Math.max(0.6, car.dims.radius * 0.9),
+    car.dims.length * 0.42,
+    car.group.rotation.y
+  );
+}
+
+function dropParkedBody(car) {
+  if (car && car.staticBody) {
+    S.physics.world.removeBody(car.staticBody);
+    car.staticBody = null;
+  }
+}
+
 function startPlay() {
   const model = S.models[S.selected];
+  const spawn = new THREE.Vector3(0, 0.1, 2);
+  const yaw = Math.PI;
+  model.group.position.copy(spawn);
+  model.group.quaternion.setFromEuler(new THREE.Euler(0, yaw, 0));
+  dropParkedBody(model);
+  const veh = S.physics.addVehicle(model, model.def);
+  veh.chassis.position.set(spawn.x, 0.1, spawn.z);
+  veh.chassis.quaternion.setFromEuler(0, yaw, 0);
+  veh.chassis.velocity.set(0, 0, 0);
+  veh.chassis.angularVelocity.set(0, 0, 0);
+  veh.chassis.addEventListener('collide', onCarCollide);
   S.player = {
     model,
     def: model.def,
-    pos: new THREE.Vector3(0, 0, 2),
-    yaw: Math.PI,
+    veh,
+    pos: model.group.position,
+    yaw,
     speed: 0,
-    steer: 0,
-    wheelSpin: 0,
     health: 100,
-    wheelRadius: model.dims.radius,
     radius: model.dims.width * 0.5,
+    flipT: 0,
+    lastHit: 0,
   };
-  model.group.position.copy(S.player.pos);
-  model.group.rotation.set(0, S.player.yaw, 0);
   S.mode = 'play';
   S.paused = false;
   hideScreens();
   $('hud').classList.remove('hidden');
   $('controls').classList.remove('hidden');
   $('carNameHud').textContent = model.def.name + ' · ' + model.def.en;
-  S.camera.position.set(0, 6, 12);
+  const back = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(-9);
+  S.camera.position.set(spawn.x + back.x, 5, spawn.z + back.z);
   S.audio.init();
   S.audio.click();
+}
+
+function onCarCollide(e) {
+  const P = S.player;
+  if (!P || S.mode !== 'play' || !e.contact) return;
+  let rel = 0;
+  try {
+    rel = Math.abs(e.contact.getImpactVelocityAlongNormal());
+  } catch (err) {
+    rel = 0;
+  }
+  if (rel < 2.2) return;
+  const now = performance.now();
+  if (P.lastHit && now - P.lastHit < 150) return;
+  P.lastHit = now;
+  const dmg = Math.min(30, rel * 1.6);
+  P.health = Math.max(0, P.health - dmg);
+  S.shake = Math.min(0.75, rel * 0.05);
+  S.audio.impact(Math.min(1, rel / 16));
+  const p = P.model.group.position;
+  for (let i = 0; i < 8; i++) spawnDust(p.x, 0.8, p.z, 1.5);
+}
+
+function resetCar() {
+  const P = S.player;
+  if (!P) return;
+  const q = P.model.group.quaternion;
+  const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
+  P.veh.chassis.position.set(P.model.group.position.x, 1.2, P.model.group.position.z);
+  P.veh.chassis.quaternion.setFromEuler(0, yaw, 0);
+  P.veh.chassis.velocity.set(0, 0, 0);
+  P.veh.chassis.angularVelocity.set(0, 0, 0);
+  P.flipT = 0;
 }
 
 function collide(pos, radius) {
@@ -594,6 +670,8 @@ function collide(pos, radius) {
 
 const tmpFwd = new THREE.Vector3();
 
+const _fwd = new THREE.Vector3();
+
 function updateDrive(dt) {
   const P = S.player;
   if (!P) return;
@@ -605,102 +683,46 @@ function updateDrive(dt) {
   let steer = ((k.ArrowLeft || k.KeyA ? 1 : 0) + t.left) - ((k.ArrowRight || k.KeyD ? 1 : 0) + t.right);
   steer = Math.max(-1, Math.min(1, steer));
   const hand = (k.Space ? 1 : 0) + t.hand > 0;
-  const nitro = (k.ShiftLeft || k.ShiftRight ? 1 : 0) + t.nitro > 0;
 
-  const def = P.def;
-  const boost = nitro ? 1.45 : 1;
-  const maxSpeed = def.maxSpeed * boost;
-  const power = def.power * (nitro ? 1.7 : 1);
+  S.physics.setInput(P.veh, throttle, brake, steer, hand);
+  S.physics.step(dt);
+  S.physics.sync(P.veh);
 
-  if (throttle > 0) P.speed += power * throttle * dt;
-  if (brake > 0) {
-    if (P.speed > 0.3) P.speed -= def.power * 1.7 * brake * dt;
-    else P.speed -= power * 0.5 * brake * dt;
-  }
-  // drag + handbrake
-  P.speed -= P.speed * (hand ? 1.9 : 0.42) * dt;
-  P.speed = Math.max(-maxSpeed * 0.42, Math.min(maxSpeed, P.speed));
-  if (throttle === 0 && brake === 0 && Math.abs(P.speed) < 0.08) P.speed = 0;
-
-  // steering: slower at a crawl, tighter with speed
-  const grip = Math.min(1, Math.abs(P.speed) / 4.5);
-  P.steer = THREE.MathUtils.lerp(P.steer, steer, 1 - Math.pow(0.001, dt));
-  P.yaw -= P.steer * 1.35 * grip * dt * Math.sign(P.speed || 1);
-
-  tmpFwd.set(Math.sin(P.yaw), 0, Math.cos(P.yaw));
-  const dist = P.speed * dt;
-  const steps = Math.max(1, Math.ceil(Math.abs(dist) / 0.45));
-  let collided = false;
-  for (let i = 0; i < steps; i++) {
-    P.pos.addScaledVector(tmpFwd, dist / steps);
-    const hit = collide(P.pos, P.radius);
-    if (hit) {
-      collided = true;
-      break;
-    }
-  }
-  // arena bounds
-  const lim = ARENA.half - 1.6;
-  if (Math.abs(P.pos.x) > lim) {
-    P.pos.x = Math.sign(P.pos.x) * lim;
-    collided = true;
-  }
-  if (Math.abs(P.pos.z) > lim) {
-    P.pos.z = Math.sign(P.pos.z) * lim;
-    collided = true;
-  }
-
-  if (collided) {
-    const impact = Math.abs(P.speed);
-    if (impact > 1.2) {
-      P.speed *= -0.26;
-      P.health = Math.max(0, P.health - impact * 0.55);
-      S.shake = Math.min(0.55, impact * 0.035);
-      S.audio.impact(Math.min(1, impact / 16));
-      for (let i = 0; i < 6; i++) spawnDust(P.pos.x, 0.6, P.pos.z, 1.2);
-    } else {
-      P.speed = 0;
-    }
-  }
-
-  m.group.position.copy(P.pos);
-  m.group.rotation.y = P.yaw;
-
-  // wheels
-  P.wheelSpin += (P.speed / P.wheelRadius) * dt;
-  for (let i = 0; i < m.wheels.length; i++) {
-    const w = m.wheels[i];
-    w.spin.rotation.x = P.wheelSpin;
-    if (w.isFront) w.steer.rotation.y = P.steer * 0.42;
-  }
-  // body lean on the suspension
+  _fwd.set(0, 0, 1).applyQuaternion(m.group.quaternion);
+  const vel = P.veh.chassis.velocity;
+  P.speed = vel.x * _fwd.x + vel.z * _fwd.z;
   const spd = Math.abs(P.speed);
-  const targetRoll = P.steer * Math.min(1, spd / 14) * 0.1;
-  const targetPitch = brake * 0.045 - throttle * 0.03;
-  m.body.rotation.z = THREE.MathUtils.lerp(m.body.rotation.z, targetRoll, 0.12);
-  m.body.rotation.x = THREE.MathUtils.lerp(m.body.rotation.x, targetPitch, 0.12);
 
-  // dust from the rear wheels
-  if (spd > 5 && Math.random() < dt * 30) {
+  // rolled over: give it a moment, then put it back on its wheels
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(m.group.quaternion);
+  if (up.y < 0.4) P.flipT += dt;
+  else P.flipT = 0;
+  if (P.flipT > 2.5 || k.KeyR) resetCar();
+
+  // body lean is handled by the physics body now; keep a little roll for feel
+  const targetPitch = brake * 0.02 - throttle * 0.015;
+  m.body.rotation.x = THREE.MathUtils.lerp(m.body.rotation.x, targetPitch, 0.1);
+
+  if (spd > 5 && Math.random() < dt * 26) {
     const rx = Math.cos(P.yaw);
     const rz = -Math.sin(P.yaw);
     const off = m.dims.width * 0.4;
-    spawnDust(P.pos.x - tmpFwd.x * 1.3 + rx * off, 0.25, P.pos.z - tmpFwd.z * 1.3 + rz * off, 0.7);
-    spawnDust(P.pos.x - tmpFwd.x * 1.3 - rx * off, 0.25, P.pos.z - tmpFwd.z * 1.3 - rz * off, 0.7);
+    spawnDust(m.group.position.x - _fwd.x * 1.3 + rx * off, 0.25, m.group.position.z - _fwd.z * 1.3 + rz * off, 0.7);
+    spawnDust(m.group.position.x - _fwd.x * 1.3 - rx * off, 0.25, m.group.position.z - _fwd.z * 1.3 - rz * off, 0.7);
   }
-  // skid marks when sliding or handbraking
-  const slip = (hand ? 1 : 0) + (Math.abs(P.steer) > 0.6 && spd > 12 ? 1 : 0);
-  if (slip > 0 && spd > 2.5) {
+  const sliding = hand || (Math.abs(steer) > 0.7 && spd > 9);
+  if (sliding && spd > 2.5) {
     const rx = Math.cos(P.yaw);
     const rz = -Math.sin(P.yaw);
     const off = m.dims.width * 0.42;
-    addSkid(P.pos.x - tmpFwd.x * 1.4 + rx * off, P.pos.z - tmpFwd.z * 1.4 + rz * off, P.yaw);
-    addSkid(P.pos.x - tmpFwd.x * 1.4 - rx * off, P.pos.z - tmpFwd.z * 1.4 - rz * off, P.yaw);
-    S.audio.setSkid(Math.min(1, spd / 22));
+    addSkid(m.group.position.x - _fwd.x * 1.4 + rx * off, m.group.position.z - _fwd.z * 1.4 + rz * off, Math.atan2(_fwd.x, _fwd.z));
+    addSkid(m.group.position.x - _fwd.x * 1.4 - rx * off, m.group.position.z - _fwd.z * 1.4 - rz * off, Math.atan2(_fwd.x, _fwd.z));
+    S.audio.setSkid(Math.min(1, spd / 18));
   } else {
     S.audio.setSkid(0);
   }
-  S.audio.setEngine(Math.min(1, spd / def.maxSpeed), throttle, true);
+  P.yaw = Math.atan2(_fwd.x, _fwd.z);
+  S.audio.setEngine(Math.min(1, spd / P.def.maxSpeed), throttle, true);
 
   updateChase(dt);
   updateDust(dt);
@@ -710,6 +732,7 @@ function updateChase(dt) {
   const P = S.player;
   if (!P) return;
   const fwd = tmpFwd.set(Math.sin(P.yaw), 0, Math.cos(P.yaw));
+  const carPos = P.model.group.position;
   let back = 8.6 + Math.abs(P.speed) * 0.1;
   let height = 4.3;
   if (S.camMode === 'far') {
@@ -719,12 +742,12 @@ function updateChase(dt) {
     back = -0.9;
     height = 1.85;
   }
-  const want = P.pos.clone().addScaledVector(fwd, -back);
-  want.y = height;
+  const want = carPos.clone().addScaledVector(fwd, -back);
+  want.y = carPos.y + height;
   const k = 1 - Math.pow(0.0016, dt);
   S.camera.position.lerp(want, k);
-  const look = P.pos.clone().addScaledVector(fwd, S.camMode === 'hood' ? 14 : 5.5);
-  look.y = S.camMode === 'hood' ? 1.5 : 1.7;
+  const look = carPos.clone().addScaledVector(fwd, S.camMode === 'hood' ? 14 : 5.5);
+  look.y = carPos.y + (S.camMode === 'hood' ? 1.5 : 1.7);
   S.camera.lookAt(look);
   if (S.shake > 0.002) {
     S.camera.position.x += (Math.random() - 0.5) * S.shake;
