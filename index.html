@@ -107,7 +107,7 @@
   #healthOuter { width: 150px; height: 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; border: 1px solid var(--line); }
   #healthFill { height: 100%; width: 100%; background: linear-gradient(90deg, #35d07f, #9ae66e); transition: width 0.2s; }
   #minimap { position: absolute; right: calc(12px + var(--safe-r)); top: calc(64px + var(--safe-t)); width: 108px; height: 108px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 11, 16, 0.72); }
-  #dial { position: absolute; left: calc(10px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); width: 132px; height: 132px; }
+  #dial { position: absolute; left: calc(10px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); width: 132px; height: 132px; border-radius: 50%; background: radial-gradient(circle, rgba(10,14,20,0.72), rgba(10,14,20,0.35)); }
   #gear { position: absolute; left: calc(60px + var(--safe-l)); bottom: calc(40px + var(--safe-b)); font-size: 13px; font-weight: 800; color: var(--hot2); }
   #speedNum { position: absolute; left: calc(52px + var(--safe-l)); bottom: calc(60px + var(--safe-b)); width: 50px; text-align: center; font-size: 22px; font-weight: 800; }
   #speedUnit { position: absolute; left: calc(52px + var(--safe-l)); bottom: calc(46px + var(--safe-b)); width: 50px; text-align: center; font-size: 9px; color: var(--dim); letter-spacing: 1px; }
@@ -321,7 +321,8 @@
 {
   "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+    "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
   }
 }
 </script>
