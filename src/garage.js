@@ -7,6 +7,10 @@ export const UPGRADES = {
   engine: { name: 'محرك', desc: 'سرعة وقوة أعلى', prices: [150, 300, 520], max: 3 },
   tyres: { name: 'إطارات', desc: 'تماسك وفرملة أحسن', prices: [90, 200, 360], max: 3 },
   nitro: { name: 'نيترو', desc: 'دفعة أقوى', prices: [110, 240, 420], max: 3 },
+  bumper: { name: 'صدام مدرع', desc: 'صدمة أقوى وضرر أقل من قدام', prices: [130, 270, 460], max: 3 },
+  glass: { name: 'حماية زجاج', desc: 'الزجاج يستحمل أكتر', prices: [80, 180, 320], max: 3 },
+  paint: { name: 'مدفع الطلاء', desc: 'ضرر أعلى وشحن أسرع', prices: [140, 280, 480], max: 3 },
+  smoke: { name: 'قاذف الدخان', desc: 'سحابة أكبر وبتقعد أطول', prices: [100, 220, 400], max: 3 },
 };
 
 export const COLORS = [0xd21f3c, 0x2b4d86, 0xd9761b, 0x5b6b4f, 0x6c2b8f, 0xe8c02a, 0x1c1f24, 0xdedede];
@@ -114,6 +118,14 @@ export class Garage {
     out.tyreGrip = 1 + 0.12 * (c.tyres || 0);
     out.nitroBoost = 1 + 0.12 * (c.nitro || 0);
     out.armorMul = 1 - 0.15 * (c.armor || 0);
+    out.massMul = 1 + 0.1 * (c.bumper || 0);
+    out.frontArmor = 1 - 0.18 * (c.bumper || 0);
+    out.glassThreshold = Math.max(12, 45 - 11 * (c.glass || 0));
+    out.paintCd = 4 - 0.7 * (c.paint || 0);
+    out.paintDmg = 5 + 3 * (c.paint || 0);
+    out.smokeCd = 12 - 2 * (c.smoke || 0);
+    out.smokeLife = 8 + 1.5 * (c.smoke || 0);
+    out.smokeR = 7.5 + 1.2 * (c.smoke || 0);
     out.color = c.color == null ? def.color : c.color;
     return out;
   }
