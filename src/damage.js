@@ -72,6 +72,8 @@ export class DamageSystem {
       smokeSeed: [],
       flash: null,
     };
+    entry.baseColor = car.mats.paint.color.getHex();
+    entry.baseColor2 = car.mats.paint2.color.getHex();
     this.cars.push(entry);
     return entry;
   }
@@ -94,9 +96,9 @@ export class DamageSystem {
     const local = car.group.worldToLocal(worldPoint.clone());
     const dirLocal = worldDir.clone().transformDirection(car.group.matrixWorld.clone().invert());
     const zone = this.zoneOf(entry, local);
-    const radius = 0.75 + strength * 0.55;
-    const depth = Math.min(0.42, 0.1 + strength * 0.3);
-    entry.zones[zone] = Math.max(0, entry.zones[zone] - strength * 14);
+    const radius = 0.95 + strength * 0.75;
+    const depth = Math.min(0.55, 0.16 + strength * 0.42);
+    entry.zones[zone] = Math.max(0, entry.zones[zone] - (6 + strength * 30));
 
     entry.meshes.forEach((m) => {
       if (m.key === 'glass' || m.key === 'light' || m.key === 'tail') return;
@@ -214,7 +216,7 @@ export class DamageSystem {
     // fireball
     const ball = new THREE.Mesh(
       new THREE.SphereGeometry(1, 12, 10),
-      new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: 0xff7a12, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     ball.position.copy(p);
     this.scene.add(ball);
@@ -231,6 +233,32 @@ export class DamageSystem {
     car.mats.glass.opacity = 0.25;
     entry.burning = true;
     return p;
+  }
+
+  reset(entry) {
+    if (!entry) return;
+    entry.meshes.forEach((m) => {
+      m.mesh.geometry.attributes.position.array.set(m.base);
+      m.mesh.geometry.attributes.position.needsUpdate = true;
+      m.mesh.geometry.computeVertexNormals();
+      m.mesh.geometry.computeBoundingSphere();
+      m.mesh.visible = true;
+    });
+    entry.zones = { front: 100, rear: 100, left: 100, right: 100, roof: 100 };
+    entry.health = 100;
+    entry.glassBroken = false;
+    entry.smoking = false;
+    entry.burning = false;
+    entry.broken = false;
+    if (entry.smokePts) {
+      this.scene.remove(entry.smokePts);
+      entry.smokePts.geometry.dispose();
+      entry.smokePts.material.dispose();
+      entry.smokePts = null;
+    }
+    entry.car.mats.paint.color.setHex(entry.baseColor);
+    entry.car.mats.paint2.color.setHex(entry.baseColor2);
+    entry.car.mats.glass.opacity = 0.82;
   }
 
   update(dt) {
@@ -306,9 +334,9 @@ export class DamageSystem {
       if (!entry.flash) return;
       entry.flash.t += dt;
       const t = entry.flash.t;
-      const s = 1 + t * 9;
+      const s = 1.2 + t * 4.5;
       entry.flash.mesh.scale.setScalar(s);
-      entry.flash.mesh.material.opacity = Math.max(0, 0.95 - t * 1.6);
+      entry.flash.mesh.material.opacity = Math.max(0, 0.95 - t * 2.1);
       if (t > 0.6) {
         this.scene.remove(entry.flash.mesh);
         entry.flash.mesh.geometry.dispose();
