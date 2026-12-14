@@ -1,6 +1,6 @@
 // Offline shell for Car Destruction Arena. The three.js CDN modules are cached
 // on first load so the game opens with no internet afterwards.
-const CACHE = 'cda-v1';
+const CACHE = 'cda-v2';
 const SHELL = [
   './',
   './index.html',
@@ -12,9 +12,11 @@ const SHELL = [
   './src/quality.js',
   './src/textures.js',
   './src/audio.js',
+  './src/physics.js',
   'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js',
   'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/geometries/RoundedBoxGeometry.js',
   'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/utils/BufferGeometryUtils.js',
+  'https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js',
 ];
 
 self.addEventListener('install', (e) => {
