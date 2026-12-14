@@ -7,6 +7,7 @@ import { AudioEngine } from './audio.js';
 import { skidTexture, dustSprite } from './textures.js';
 import { Physics } from './physics.js';
 import { DamageSystem } from './damage.js';
+import { Bots } from './bots.js';
 
 const $ = (id) => document.getElementById(id);
 const VERSION = '1.0.0';
@@ -100,6 +101,8 @@ async function boot() {
   S.models.forEach((car) => {
     car.dmg = S.damage.register(car);
   });
+  S.bots = new Bots(S.physics, S.damage);
+  S.bodyMap = new Map();
   await progress(84, 'بنظبط الإضاءة والظلال…');
   initSkid();
   initDust();
@@ -514,6 +517,7 @@ function bindUI() {
     });
   });
   $('btnSwitchCar').addEventListener('click', () => {
+    if (S.bots) S.bots.clear();
     if (S.player && S.player.veh) S.physics.removeVehicle(S.player.veh);
     if (S.player) {
       S.player.model.group.position.copy(S.player.model.home.pos);
@@ -604,12 +608,14 @@ function startPlay() {
   }
   const dead = $('dead');
   if (dead) dead.classList.add('hidden');
+  if (S.bots) S.bots.clear();
   const veh = S.physics.addVehicle(model, model.def);
   veh.chassis.position.set(spawn.x, 0.1, spawn.z);
   veh.chassis.quaternion.setFromEuler(0, yaw, 0);
   veh.chassis.velocity.set(0, 0, 0);
   veh.chassis.angularVelocity.set(0, 0, 0);
   veh.chassis.addEventListener('collide', onCarCollide);
+  S.bodyMap.set(veh.chassis.id, model.dmg);
   S.player = {
     model,
     def: model.def,
@@ -630,51 +636,69 @@ function startPlay() {
   $('carNameHud').textContent = model.def.name + ' · ' + model.def.en;
   const back = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(-9);
   S.camera.position.set(spawn.x + back.x, 5, spawn.z + back.z);
+  // bots: every other car takes the arena
+  const others = S.models.filter((m) => m !== model);
+  const total = Math.min(3, others.length);
+  for (let i = 0; i < total; i++) {
+    const om = others[i];
+    dropParkedBody(om);
+    const a = -Math.PI * 0.25 + (i / Math.max(1, total)) * Math.PI * 1.4;
+    const start = new THREE.Vector3(Math.cos(a) * 26, 0.15, Math.sin(a) * 26 - 8);
+    const bot = S.bots.spawn(om, om.dmg, start, a + Math.PI);
+    S.bodyMap.set(bot.veh.chassis.id, om.dmg);
+    bot.veh.chassis.addEventListener('collide', onCarCollide);
+  }
   S.audio.init();
   S.audio.click();
 }
 
+function carHit(entry, point, strength) {
+  if (!entry) return;
+  const pos = entry.car.group.position;
+  const dir = new THREE.Vector3(pos.x, pos.y + 0.7, pos.z).sub(point).normalize();
+  S.damage.dent(entry, point, dir, strength);
+  entry.health = Math.max(0, entry.health - Math.min(34, strength * 34));
+  if (entry.health <= 0 && !entry.broken) {
+    S.damage.explode(entry);
+    const bot = S.bots.bots.find((b) => b.entry === entry);
+    if (bot) bot.dead = true;
+    if (S.player && S.player.model.dmg === entry) carDestroyed();
+  }
+}
+
 function onCarCollide(e) {
+  if (!e.contact) return;
   const P = S.player;
-  if (!P || S.mode !== 'play' || !e.contact) return;
+  if (!P || S.mode !== 'play') return;
   let rel = 0;
   try {
     rel = Math.abs(e.contact.getImpactVelocityAlongNormal());
   } catch (err) {
     rel = 0;
   }
-  if (rel < 1.8) return;
+  if (rel < 1.6) return;
   const now = performance.now();
-  if (P.lastHit && now - P.lastHit < 90) return;
-  P.lastHit = now;
+  if (S.lastHitT && now - S.lastHitT < 70) return;
+  S.lastHitT = now;
 
-  // contact point + which body was hit
   const c = e.contact;
-  const chassis = P.veh.chassis;
-  const isPlayerA = c.bi === chassis;
-  const r = isPlayerA ? c.ri : c.rj;
-  const b = isPlayerA ? c.bi : c.bj;
-  const point = new THREE.Vector3(b.position.x + r.x, b.position.y + r.y, b.position.z + r.z);
-  const strength = Math.min(1, rel / 13);
+  const point = new THREE.Vector3();
+  if (c.bi) point.set(c.bi.position.x + c.ri.x, c.bi.position.y + c.ri.y, c.bi.position.z + c.ri.z);
+  const strength = Math.min(1, rel / 12);
 
-  const myPos = new THREE.Vector3(chassis.position.x, chassis.position.y, chassis.position.z);
-  const dirIn = myPos.clone().sub(point).normalize();
-  if (P.model.dmg) S.damage.dent(P.model.dmg, point, dirIn, strength);
+  const a = S.bodyMap.get(c.bi && c.bi.id);
+  const b = S.bodyMap.get(c.bj && c.bj.id);
+  if (a) carHit(a, point, strength);
+  if (b) carHit(b, point, strength * 0.9);
 
-  // the other body may be a parked car
-  const otherCar = e.body && e.body.userData && e.body.userData.car;
-  if (otherCar && otherCar.dmg) {
-    const oc = otherCar.group.position;
-    const dir2 = new THREE.Vector3(oc.x, oc.y + 0.6, oc.z).sub(point).normalize();
-    S.damage.dent(otherCar.dmg, point, dir2, strength * 0.9);
+  if (a && a === P.model.dmg) {
+    S.shake = Math.min(0.8, rel * 0.05);
+    S.audio.impact(Math.min(1, rel / 15));
+  } else if (b && b === P.model.dmg) {
+    S.shake = Math.min(0.8, rel * 0.05);
+    S.audio.impact(Math.min(1, rel / 15));
   }
-
-  const dmg = Math.min(34, rel * 1.7);
-  P.health = Math.max(0, P.health - dmg);
-  S.shake = Math.min(0.8, rel * 0.05);
-  S.audio.impact(Math.min(1, rel / 15));
-  for (let i = 0; i < 6; i++) spawnDust(point.x, point.y, point.z, 1.4);
-  if (P.health <= 0 && !P.dead) carDestroyed();
+  for (let i = 0; i < 5; i++) spawnDust(point.x, point.y, point.z, 1.3);
 }
 
 function carDestroyed() {
@@ -733,8 +757,14 @@ function updateDrive(dt) {
   const t = S.touch;
   if (P.dead) {
     S.physics.setInput(P.veh, 0, 0, 0, true);
+    if (S.bots) {
+      const targets = [{ pos: m.group.position, veh: P.veh, dead: true }];
+      S.bots.bots.forEach((b) => targets.push({ pos: b.model.group.position, veh: b.veh, dead: b.dead }));
+      S.bots.update(dt, targets);
+    }
     S.physics.step(dt);
     S.physics.sync(P.veh);
+    if (S.bots) S.bots.syncAll();
     updateChase(dt);
     updateDust(dt);
     return;
@@ -746,8 +776,16 @@ function updateDrive(dt) {
   const hand = (k.Space ? 1 : 0) + t.hand > 0;
 
   S.physics.setInput(P.veh, throttle, brake, steer, hand);
+  if (S.bots) {
+    const targets = [{ pos: m.group.position, veh: P.veh, dead: !!P.dead }];
+    S.bots.bots.forEach((b) => {
+      targets.push({ pos: b.model.group.position, veh: b.veh, dead: b.dead });
+    });
+    S.bots.update(dt, targets);
+  }
   S.physics.step(dt);
   S.physics.sync(P.veh);
+  if (S.bots) S.bots.syncAll();
 
   _fwd.set(0, 0, 1).applyQuaternion(m.group.quaternion);
   const vel = P.veh.chassis.velocity;
@@ -846,6 +884,7 @@ function updateHud(dt) {
   const kmh = Math.round(Math.abs(P.speed) * 3.6);
   $('speedNum').textContent = kmh;
   $('gear').textContent = P.speed < -0.4 ? 'R' : Math.abs(P.speed) < 0.4 ? 'N' : 'D';
+  P.health = P.model.dmg ? P.model.dmg.health : P.health;
   const hp = Math.max(0, Math.round(P.health));
   $('healthFill').style.width = hp + '%';
   $('healthFill').style.background = hp > 55 ? 'linear-gradient(90deg,#35d07f,#9ae66e)' : hp > 25 ? 'linear-gradient(90deg,#ffb347,#ffd88a)' : 'linear-gradient(90deg,#ff4747,#ff8a8a)';
