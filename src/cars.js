@@ -8,8 +8,8 @@ const TAU = Math.PI * 2;
 
 export function makeMaterials(color, trimColor = 0x16181c) {
   return {
-    paint: new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.34 }),
-    paint2: new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.62), metalness: 0.5, roughness: 0.42 }),
+    paint: new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.3, envMapIntensity: 1.35 }),
+    paint2: new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.62), metalness: 0.5, roughness: 0.4, envMapIntensity: 1.2 }),
     trim: new THREE.MeshStandardMaterial({ color: trimColor, metalness: 0.35, roughness: 0.7 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x14212b, metalness: 0.95, roughness: 0.1, transparent: true, opacity: 0.82 }),
     chrome: new THREE.MeshStandardMaterial({ color: 0xc3c8d0, metalness: 1, roughness: 0.24 }),
@@ -421,6 +421,19 @@ export function buildCar(def, quality, shadow) {
   const seg = quality.carSegments || 2;
   // everything the builder makes uses its own rounded segments; seg only scales radius detail
   def.build(b, seg);
+  // wheel arches: a dark half-torus over every wheel tightens up the silhouette
+  def.wheels.forEach((w) => {
+    [-1, 1].forEach((side) => {
+      const t = new THREE.TorusGeometry(w.radius * 1.16, 0.055, 5, 14, Math.PI);
+      t.rotateY(Math.PI / 2);
+      t.translate(side * (w.x + w.width * 0.42), w.radius, w.z);
+      b.add('trim', t);
+      // a small mud flap behind the wheel
+      const flap = new THREE.BoxGeometry(w.width * 1.1, w.radius * 0.7, 0.05);
+      flap.translate(side * (w.x + w.width * 0.1), w.radius * 0.55, w.z - w.radius * 1.15);
+      b.add('trim', flap);
+    });
+  });
   const body = b.meshes(mats);
 
   // visible springs + dampers (merged into the body: no extra draw calls)
@@ -483,4 +496,4 @@ export function setCarColor(car, color) {
   car.mats.paint.color.set(color);
   car.mats.paint2.color.set(new THREE.Color(color).multiplyScalar(0.62));
   car.def.color = color;
-                                 }
+}
