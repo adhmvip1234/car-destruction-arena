@@ -6,6 +6,7 @@ import { CARS, buildCar, setCarColor } from './cars.js';
 import { AudioEngine } from './audio.js';
 import { skidTexture, dustSprite } from './textures.js';
 import { Physics } from './physics.js';
+import { DamageSystem } from './damage.js';
 
 const $ = (id) => document.getElementById(id);
 const VERSION = '1.0.0';
@@ -95,6 +96,10 @@ async function boot() {
   S.physics = new Physics();
   S.physics.addArenaColliders(S.arena.colliders, ARENA.half);
   S.models.forEach((car) => addParkedBody(car));
+  S.damage = new DamageSystem(scene);
+  S.models.forEach((car) => {
+    car.dmg = S.damage.register(car);
+  });
   await progress(84, 'بنظبط الإضاءة والظلال…');
   initSkid();
   initDust();
@@ -402,14 +407,14 @@ function selectCar(i) {
 }
 
 function showScreen(id) {
-  ['menu', 'select', 'settings', 'about', 'pause'].forEach((s) => {
+  ['menu', 'select', 'settings', 'about', 'pause', 'dead'].forEach((s) => {
     const el = $(s);
     if (el) el.classList.toggle('hidden', s !== id);
   });
 }
 
 function hideScreens() {
-  ['menu', 'select', 'settings', 'about', 'pause'].forEach((s) => {
+  ['menu', 'select', 'settings', 'about', 'pause', 'dead'].forEach((s) => {
     const el = $(s);
     if (el) el.classList.add('hidden');
   });
@@ -481,6 +486,14 @@ function bindUI() {
     });
   });
 
+  $('btnRevive').addEventListener('click', () => {
+    $('dead').classList.add('hidden');
+    startPlay();
+  });
+  $('btnDeadMenu').addEventListener('click', () => {
+    $('dead').classList.add('hidden');
+    $('btnToMenu').click();
+  });
   $('btnPause').addEventListener('click', () => togglePause());
   $('btnResume').addEventListener('click', () => togglePause(false));
   $('btnRestart').addEventListener('click', () => {
@@ -559,7 +572,7 @@ function togglePause(force) {
 // ---------------------------------------------------------------- play
 function addParkedBody(car) {
   if (!S.physics || car.staticBody) return;
-  car.staticBody = S.physics.addStaticBox(
+  const body = S.physics.addStaticBox(
     car.group.position.x,
     Math.max(0.6, car.dims.radius * 0.9),
     car.group.position.z,
@@ -568,6 +581,8 @@ function addParkedBody(car) {
     car.dims.length * 0.42,
     car.group.rotation.y
   );
+  body.userData = { car };
+  car.staticBody = body;
 }
 
 function dropParkedBody(car) {
@@ -584,6 +599,11 @@ function startPlay() {
   model.group.position.copy(spawn);
   model.group.quaternion.setFromEuler(new THREE.Euler(0, yaw, 0));
   dropParkedBody(model);
+  if (S.damage) {
+    S.models.forEach((m) => S.damage.reset(m.dmg));
+  }
+  const dead = $('dead');
+  if (dead) dead.classList.add('hidden');
   const veh = S.physics.addVehicle(model, model.def);
   veh.chassis.position.set(spawn.x, 0.1, spawn.z);
   veh.chassis.quaternion.setFromEuler(0, yaw, 0);
@@ -623,16 +643,49 @@ function onCarCollide(e) {
   } catch (err) {
     rel = 0;
   }
-  if (rel < 2.2) return;
+  if (rel < 1.8) return;
   const now = performance.now();
-  if (P.lastHit && now - P.lastHit < 150) return;
+  if (P.lastHit && now - P.lastHit < 90) return;
   P.lastHit = now;
-  const dmg = Math.min(30, rel * 1.6);
+
+  // contact point + which body was hit
+  const c = e.contact;
+  const chassis = P.veh.chassis;
+  const isPlayerA = c.bi === chassis;
+  const r = isPlayerA ? c.ri : c.rj;
+  const b = isPlayerA ? c.bi : c.bj;
+  const point = new THREE.Vector3(b.position.x + r.x, b.position.y + r.y, b.position.z + r.z);
+  const strength = Math.min(1, rel / 13);
+
+  const myPos = new THREE.Vector3(chassis.position.x, chassis.position.y, chassis.position.z);
+  const dirIn = myPos.clone().sub(point).normalize();
+  if (P.model.dmg) S.damage.dent(P.model.dmg, point, dirIn, strength);
+
+  // the other body may be a parked car
+  const otherCar = e.body && e.body.userData && e.body.userData.car;
+  if (otherCar && otherCar.dmg) {
+    const oc = otherCar.group.position;
+    const dir2 = new THREE.Vector3(oc.x, oc.y + 0.6, oc.z).sub(point).normalize();
+    S.damage.dent(otherCar.dmg, point, dir2, strength * 0.9);
+  }
+
+  const dmg = Math.min(34, rel * 1.7);
   P.health = Math.max(0, P.health - dmg);
-  S.shake = Math.min(0.75, rel * 0.05);
-  S.audio.impact(Math.min(1, rel / 16));
-  const p = P.model.group.position;
-  for (let i = 0; i < 8; i++) spawnDust(p.x, 0.8, p.z, 1.5);
+  S.shake = Math.min(0.8, rel * 0.05);
+  S.audio.impact(Math.min(1, rel / 15));
+  for (let i = 0; i < 6; i++) spawnDust(point.x, point.y, point.z, 1.4);
+  if (P.health <= 0 && !P.dead) carDestroyed();
+}
+
+function carDestroyed() {
+  const P = S.player;
+  if (!P) return;
+  P.dead = true;
+  if (P.model.dmg) S.damage.explode(P.model.dmg);
+  S.shake = 1.2;
+  S.audio.impact(1);
+  const el = $('dead');
+  if (el) el.classList.remove('hidden');
 }
 
 function resetCar() {
@@ -678,6 +731,14 @@ function updateDrive(dt) {
   const m = P.model;
   const k = S.keys;
   const t = S.touch;
+  if (P.dead) {
+    S.physics.setInput(P.veh, 0, 0, 0, true);
+    S.physics.step(dt);
+    S.physics.sync(P.veh);
+    updateChase(dt);
+    updateDust(dt);
+    return;
+  }
   const throttle = Math.min(1, (k.ArrowUp || k.KeyW ? 1 : 0) + t.gas);
   const brake = Math.min(1, (k.ArrowDown || k.KeyS ? 1 : 0) + t.brake);
   let steer = ((k.ArrowLeft || k.KeyA ? 1 : 0) + t.left) - ((k.ArrowRight || k.KeyD ? 1 : 0) + t.right);
@@ -808,6 +869,7 @@ function animate() {
     S.audio.setSkid(0);
   }
   if (S.arena) S.arena.update(dt);
+  if (S.damage) S.damage.update(dt);
   if (S.mode === 'play' && !S.paused) updateHud(dt);
   S.renderer.render(S.scene, S.camera);
 }
