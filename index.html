@@ -73,12 +73,12 @@
   .cinebar { position: fixed; left: 0; right: 0; height: 5vh; background: #05070a; pointer-events: none; z-index: 21; }
   .cinebar.top { top: 0; }
   .cinebar.bot { bottom: 0; }
-  #menu { background: radial-gradient(120% 90% at 50% 0%, rgba(255,122,26,0.10), transparent 60%), rgba(4,6,9,0.62); }
+  #menu { background-color: #06090d; background-image: radial-gradient(120% 90% at 50% 0%, rgba(255,122,26,0.10), transparent 60%); background-size: cover; background-position: center; }
   #menu h1.title { animation: titleIn 1.4s ease both; }
   @keyframes titleIn { from { opacity: 0; transform: translateY(14px) scale(0.96); } to { opacity: 1; transform: none; } }
 
   /* loading */
-  #loader { z-index: 40; background: #080b10; }
+  #loader { z-index: 40; background: #080b10; background-size: cover; background-position: center; }
   #loader .brand { font-size: 12px; letter-spacing: 4px; color: var(--hot2); }
   #loaderBarOuter { width: min(420px, 80vw); height: 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; border: 1px solid var(--line); }
   #loaderBar { height: 100%; width: 0%; background: linear-gradient(90deg, #ff7a1a, #ffc247); transition: width 0.25s ease; }
