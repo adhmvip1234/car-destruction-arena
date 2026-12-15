@@ -141,15 +141,17 @@ export class Physics {
     return v;
   }
 
-  setInput(v, throttle, brake, steer, handbrake) {
+  setInput(v, throttle, brake, steer, handbrake, boost) {
     // engine force fades out at the car's top speed so every car has its own cap
-    const cap = v.def.maxSpeed;
+    // boost (nitro) raises both the push and the cap while it is held
+    const boostMul = boost ? 1 + 0.85 * boost : 1;
+    const cap = v.def.maxSpeed * (boost ? 1 + 0.35 * boost : 1);
     const fwd = this.forwardSpeed(v);
     let force = 0;
     let braking = brake;
     if (throttle > 0) {
       const fade = Math.abs(fwd) > cap * 0.98 ? 0 : 1;
-      force = throttle * v.maxForce * fade;
+      force = throttle * v.maxForce * boostMul * fade;
     } else if (brake > 0 && !handbrake) {
       // still rolling forward: the brake pedal slows the car;
       // once it has stopped, the same pedal drives it backwards
