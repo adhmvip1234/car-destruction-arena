@@ -48,7 +48,7 @@ export class Garage {
 
   car(id) {
     if (!this.state.cars[id]) {
-      this.state.cars[id] = { color: null, armor: 0, engine: 0, tyres: 0, nitro: 0, health: 100 };
+      this.state.cars[id] = { color: null, armor: 0, engine: 0, tyres: 0, nitro: 0, health: 100, weapons: [] };
     }
     return this.state.cars[id];
   }
@@ -80,6 +80,26 @@ export class Garage {
     c[key] = lvl + 1;
     this.save();
     return { ok: true, level: lvl + 1 };
+  }
+
+  // ---- weapons bought with coins and bolted onto the car ----
+  weapons(id) {
+    const c = this.car(id);
+    if (!Array.isArray(c.weapons)) c.weapons = [];
+    return c.weapons;
+  }
+
+  hasWeapon(id, wid) {
+    return this.weapons(id).indexOf(wid) >= 0;
+  }
+
+  buyWeapon(id, wid, price) {
+    if (this.hasWeapon(id, wid)) return { ok: false, reason: 'owned' };
+    if (this.state.coins < price) return { ok: false, reason: 'coins' };
+    this.state.coins -= price;
+    this.weapons(id).push(wid);
+    this.save();
+    return { ok: true };
   }
 
   setColor(id, hex) {
@@ -127,6 +147,7 @@ export class Garage {
     out.smokeLife = 8 + 1.5 * (c.smoke || 0);
     out.smokeR = 7.5 + 1.2 * (c.smoke || 0);
     out.color = c.color == null ? def.color : c.color;
+    out.weapons = Array.isArray(c.weapons) ? c.weapons.slice() : [];
     return out;
   }
 }
