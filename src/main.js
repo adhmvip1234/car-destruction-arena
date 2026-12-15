@@ -32,6 +32,7 @@ const S = {
   hudT: 0,
   keys: Object.create(null),
   touch: { gas: 0, brake: 0, left: 0, right: 0, nitro: 0, hand: 0 },
+  nitro: { charge: 1, on: false },
   skid: null,
   skidIdx: 0,
   dust: null,
@@ -672,17 +673,30 @@ function initWeapons() {
   S.weapons.smokeTex = smokeSprite(64);
 }
 
+// every car that can be shot at: the bots, plus the friend's car in a LAN duel
+function combatTargets() {
+  const list = [];
+  if (S.bots) {
+    S.bots.bots.forEach((b) => list.push({ model: b.model, entry: b.entry, dead: !!b.dead, bot: b }));
+  }
+  if (S.lanMatch && S.lanMatch.peer) {
+    const pr = S.lanMatch.peer;
+    list.push({ model: pr.model, entry: pr.dmg, dead: !!pr.dead, peer: pr });
+  }
+  return list;
+}
+
 function firePaint() {
   const W = S.weapons;
-  if (!S.player || W.paintCd > 0 || S.mode !== 'play' || S.player.dead) return;
-  W.paintCd = P.def.paintCd || 4;
   const P = S.player;
+  if (!P || W.paintCd > 0 || S.mode !== 'play' || P.dead) return;
+  W.paintCd = P.def.paintCd || 4;
   const origin = P.model.group.position.clone();
   origin.y += 0.85;
   const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(P.model.group.quaternion);
   let best = null;
   let bestD = 30;
-  S.bots.bots.forEach((b) => {
+  combatTargets().forEach((b) => {
     if (b.dead) return;
     const to = b.model.group.position.clone().add(new THREE.Vector3(0, 0.7, 0)).sub(origin);
     const d = to.length();
@@ -732,6 +746,8 @@ function firePaint() {
     if (best.entry.health <= 0 && !best.entry.broken) {
       S.damage.explode(best.entry);
       best.dead = true;
+      if (best.bot) best.bot.dead = true;
+      if (best.peer) best.peer.dead = true;
       if (S.battle && S.battle.mode !== 'free') S.battle.killed++;
     }
   }
@@ -740,9 +756,10 @@ function firePaint() {
 
 function dropSmoke() {
   const W = S.weapons;
-  if (!S.player || W.smokeCd > 0 || S.mode !== 'play' || S.player.dead) return;
+  const P = S.player;
+  if (!P || W.smokeCd > 0 || S.mode !== 'play' || P.dead) return;
   W.smokeCd = P.def.smokeCd || 12;
-  const p = S.player.model.group.position.clone();
+  const p = P.model.group.position.clone();
   const N = 26;
   const pos = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) {
@@ -759,8 +776,27 @@ function dropSmoke() {
   W.clouds.push({ pts, t: 0, life: P.def.smokeLife || 8, x: p.x, z: p.z, r: P.def.smokeR || 7.5 });
 }
 
+// two blue jets behind the car while the nitro is burning
+function ensureNitroFlame(P) {
+  if (P.flames) return P.flames;
+  const geo = new THREE.ConeGeometry(0.17, 1.1, 8, 1, true);
+  const mat = new THREE.MeshBasicMaterial({ color: 0x86d6ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const halfW = (P.model.dims.width || 1.8) * 0.26;
+  const backZ = -(P.model.dims.length || 4) * 0.47;
+  const a = new THREE.Mesh(geo, mat);
+  const b = new THREE.Mesh(geo, mat);
+  a.position.set(-halfW, 0.48, backZ);
+  b.position.set(halfW, 0.48, backZ);
+  a.rotation.x = b.rotation.x = Math.PI * 0.5;
+  a.visible = b.visible = false;
+  P.model.group.add(a, b);
+  P.flames = [a, b];
+  return P.flames;
+}
+
 function updateWeapons(dt) {
   const W = S.weapons;
+  if ($('btnNitro')) $('btnNitro').style.opacity = 0.35 + 0.65 * S.nitro.charge;
   if (W.paintCd > 0) W.paintCd = Math.max(0, W.paintCd - dt);
   if (W.smokeCd > 0) W.smokeCd = Math.max(0, W.smokeCd - dt);
   if ($('btnPaint')) $('btnPaint').style.opacity = W.paintCd > 0 ? 0.45 : 1;
@@ -1170,7 +1206,20 @@ function updateDrive(dt) {
     return;
   }
 
-  S.physics.setInput(P.veh, throttle, brake, steer, hand);
+  // nitro: hold the pad button (or Shift) for a real boost. It drains while
+  // held and refills when you let go.
+  const N = S.nitro;
+  const wantN = (k.ShiftLeft || k.ShiftRight ? 1 : 0) + t.nitro > 0;
+  const boosting = wantN && N.charge > 0.02 && throttle > 0.05;
+  N.charge = Math.max(0, Math.min(1, N.charge + (boosting ? -dt * 0.4 : dt * 0.14)));
+  N.on = boosting;
+  const flames = ensureNitroFlame(P);
+  for (let fi = 0; fi < flames.length; fi++) {
+    const f = flames[fi];
+    f.visible = boosting;
+    if (boosting) f.scale.set(1, 0.8 + Math.random() * 0.7, 1);
+  }
+  S.physics.setInput(P.veh, throttle, brake, steer, hand, boosting ? 1 : 0);
   if (S.bots) {
     const targets = [{ pos: m.group.position, veh: P.veh, dead: !!P.dead }];
     S.bots.bots.forEach((b) => {
