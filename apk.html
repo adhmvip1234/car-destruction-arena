@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Car Destruction Arena — تحميل الـ APK</title>
+<style>
+  :root { --fg: #eef2f6; --dim: #9aa6b2; --accent: #ff7a1a; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+    background: radial-gradient(120% 90% at 50% 0%, rgba(255, 122, 26, 0.22), transparent 60%), #0b0f14;
+    color: var(--fg); padding: 22px;
+  }
+  .card {
+    width: min(560px, 100%); background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 20px; padding: 24px;
+    display: flex; flex-direction: column; gap: 14px; text-align: center;
+  }
+  h1 { margin: 0; font-size: 22px; }
+  p { margin: 0; color: var(--dim); font-size: 14px; line-height: 1.7; }
+  button {
+    border: 0; border-radius: 14px; padding: 16px 20px; font-size: 17px; font-weight: 800;
+    background: linear-gradient(180deg, #ffa040, #d95804); color: #1a1006; cursor: pointer;
+  }
+  button:disabled { opacity: 0.55; cursor: default; }
+  .meta { font-size: 12px; color: var(--dim); }
+  ol { text-align: start; margin: 0; padding-inline-start: 20px; color: var(--dim); font-size: 13px; line-height: 1.9; }
+  .ok { color: #6ee7a8; font-weight: 700; }
+  .err { color: #ff8a8a; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Car Destruction Arena</h1>
+  <p>نسخة أندرويد (APK) من نفس اللعبة اللي على الموقع.</p>
+  <button id="dl" disabled>بنجهّز الملف…</button>
+  <div class="meta" id="meta"></div>
+  <ol>
+    <li>اضغط التحميل واستنى الملف ينزل.</li>
+    <li>افتح الملف من الإشعارات أو من مجلد Downloads.</li>
+    <li>أندرويد هيقولك «التثبيت من مصدر غير معروف» — اسمح للمتصفح بالتثبيت.</li>
+    <li>بعد التثبيت افتح «Car Destruction Arena» من الشاشة الرئيسية.</li>
+  </ol>
+  <p class="meta">اللعبة كلها جوه الملف، وبتشتغل من غير إنترنت.</p>
+</div>
+<script>
+// The APK is published as base64 text chunks (GitHub Pages only takes text
+// through the editor). This page glues them back into the real binary and
+// hands it to the browser as a normal file download.
+const PARTS = ['apk/apk.part1', 'apk/apk.part2', 'apk/apk.part3'];
+const NAME = 'CarDestructionArena-1.0.0.apk';
+const EXPECTED_SIZE = 411908;
+
+const btn = document.getElementById('dl');
+const meta = document.getElementById('meta');
+let blobUrl = null;
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+(async () => {
+  try {
+    const texts = [];
+    for (const p of PARTS) {
+      const res = await fetch(p, { cache: 'no-store' });
+      if (!res.ok) throw new Error('failed ' + p + ' (' + res.status + ')');
+      texts.push((await res.text()).trim());
+    }
+    const bytes = b64ToBytes(texts.join(''));
+    if (bytes.length !== EXPECTED_SIZE) throw new Error('size ' + bytes.length + ' != ' + EXPECTED_SIZE);
+    const blob = new Blob([bytes], { type: 'application/vnd.android.package-archive' });
+    blobUrl = URL.createObjectURL(blob);
+    btn.disabled = false;
+    btn.textContent = 'تحميل الـ APK (' + (bytes.length / 1024 / 1024).toFixed(2) + ' ميجا)';
+    meta.textContent = 'الملف جاهز — ' + bytes.length + ' بايت';
+    meta.className = 'meta ok';
+    btn.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = NAME;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+  } catch (e) {
+    btn.textContent = 'التحميل مش جاهز';
+    meta.textContent = 'حصلت مشكلة في تجهيز الملف: ' + e.message;
+    meta.className = 'meta err';
+  }
+})();
+</script>
+</body>
+</html>
