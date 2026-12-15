@@ -12,6 +12,7 @@ import { Garage, UPGRADES, COLORS } from './garage.js';
 import { MAPS, mapOf } from './maps.js';
 import { LanLink } from './lan.js';
 import { MOUNTS, mountById, applyMounts, WeaponSystem } from './mounts.js';
+import { applyArt } from './art.js';
 
 const $ = (id) => document.getElementById(id);
 const VERSION = '1.0.0';
@@ -59,6 +60,10 @@ function progress(pct, msg) {
 
 // ---------------------------------------------------------------- boot
 async function boot() {
+  // the AI key art loads in parallel with the 3D boot
+  applyArt().then((a) => {
+    S.art = a;
+  }).catch(() => {});
   const canvas = $('gl');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight, false);
