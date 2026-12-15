@@ -11,6 +11,7 @@ import { Bots } from './bots.js';
 import { Garage, UPGRADES, COLORS } from './garage.js';
 import { MAPS, mapOf } from './maps.js';
 import { LanLink } from './lan.js';
+import { MOUNTS, mountById, applyMounts, WeaponSystem } from './mounts.js';
 
 const $ = (id) => document.getElementById(id);
 const VERSION = '1.0.0';
@@ -127,6 +128,12 @@ async function boot() {
   await progress(92, 'بنجهز لوحة التحكم…');
   bindUI();
   buildMapRow();
+  S.mounts = new WeaponSystem({
+    scene,
+    onHit: (entry, point, strength) => {
+      if (entry) carHit(entry, point, strength);
+    },
+  });
   S.lan = new LanLink({
     onMatchStart: (role, info) => lanStart(role, info),
     onPeer: (m) => lanPeerMessage(m),
@@ -884,6 +891,35 @@ function renderGarage() {
       list.appendChild(row);
     });
   }
+  const wl = $('weaponList');
+  if (wl) {
+    wl.innerHTML = '';
+    MOUNTS.forEach((w) => {
+      const owned = g.hasWeapon(id, w.id);
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(255,255,255,0.04);border:1px solid var(--line);border-radius:12px;padding:8px 12px';
+      row.innerHTML =
+        '<div><div style="font-weight:800;font-size:14px">' + w.name + (owned ? ' ✓' : '') + '</div><div class="hint" style="text-align:start">' + w.desc + '</div></div>' +
+        '<button class="btn small' + (owned ? '' : ' primary') + '"' + (owned ? ' disabled' : '') + '>' +
+        (owned ? 'مركب' : w.price + ' 🪙') + '</button>';
+      const btn = row.querySelector('button');
+      if (!owned) {
+        btn.addEventListener('click', () => {
+          const res = g.buyWeapon(id, w.id, w.price);
+          if (res.ok) {
+            S.audio.click();
+            applyMounts(model, g.weapons(id));
+          } else if (res.reason === 'coins') {
+            btn.textContent = 'كوينز مش كفاية';
+            return;
+          }
+          renderGarage();
+        });
+      }
+      wl.appendChild(row);
+    });
+  }
+
   const rep = $('btnRepair');
   if (rep) {
     const cost = g.repairCost(id);
@@ -945,6 +981,7 @@ function startPlay() {
   }
   const tuned = S.garage.tunedDef(model.def);
   if (tuned.color != null) setCarColor(model, tuned.color);
+  applyMounts(model, tuned.weapons);
   const dead = $('dead');
   if (dead) dead.classList.add('hidden');
   if (S.bots) S.bots.clear();
@@ -1529,6 +1566,9 @@ function animate() {
   if (S.lanMatch) lanTick(dt);
   if (S.damage) S.damage.update(dt);
   if (S.weapons) updateWeapons(dt);
+  if (S.mounts && S.mode === 'play' && S.player && S.player.def) {
+    S.mounts.update(dt, S.player, combatTargets(), S.player.def.weapons || []);
+  }
   if (S.mode === 'play' && !S.paused) {
     updateBattle(dt);
     updateHud(dt);
